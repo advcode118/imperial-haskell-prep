@@ -1,0 +1,428 @@
+id: paper-2
+number: 2
+title: Dependency & Constraint Solver
+subtitle: Data.Map / Data.Set Graphs, Topological Ordering, Fixpoint Propagation, and Backtracking Search
+status: ready
+durationMinutes: 180
+totalMarks: 100
+topics:
+- Data.Map & Data.Set
+- Graphs & Topological Order
+- Fixpoint Constraint Propagation
+- Maybe / Either & Backtracking
+overview: 'An original 3-hour paper in the style of a Lexis final. You build a small package manager core: a dependency graph stored as `Map Pkg (Set Pkg)`, a cycle-aware topological order, a version-domain propagator that iterates to a fixpoint, and a backtracking solver that turns it all into an install plan. Every lookup should be O(log n); read all four parts first and keep the module compiling throughout.'
+rulesSummary:
+- Do not delete or rename any provided type, constructor, or type signature.
+- Leave unfinished functions as `= undefined` and wrap broken attempts in `{- ... -}`.
+- Use `Data.Map`/`Data.Set` operations for lookups and membership; list-based `elem`/`lookup`/`nub` loses efficiency marks.
+- Avoid partial functions (`Map.!`, `head`, `fromJust`) unless the invariant is stated in a comment.
+- Use the embedded GHCi tab (`:browse Data.Map`, `:doc`, `:t`) as you would in closed-book Lexis.
+skeletonCode: |
+  module DepSolver where
+
+  import Data.Foldable (asum)
+  import Data.List (foldl')
+  import Data.Map (Map)
+  import qualified Data.Map as Map
+  import Data.Set (Set)
+  import qualified Data.Set as Set
+
+  -- | A package name.
+  type Pkg = String
+
+  -- | Each package maps to the set of packages it depends on directly.
+  --   Invariant: every package mentioned anywhere is a key.
+  type DepGraph = Map Pkg (Set Pkg)
+
+  data DepError = Unknown Pkg | Cycle [Pkg]
+    deriving (Eq, Show)
+
+  -- | Candidate versions for each package.
+  type Domains = Map Pkg (Set Int)
+
+  data Constraint
+    = Pin Pkg Int       -- ^ the package must be exactly this version
+    | Exclude Pkg Int   -- ^ the package must not be this version
+    | Below Pkg Pkg     -- ^ version of the first < version of the second
+    | Differ Pkg Pkg    -- ^ the two packages must have different versions
+    deriving (Eq, Show)
+
+  ------------------------------------------------------------------
+  -- Provided examples (used by the tests)
+
+  sample :: DepGraph
+  sample = Map.fromList
+    [ ("app",  Set.fromList ["http", "json"])
+    , ("http", Set.fromList ["net", "text"])
+    , ("json", Set.fromList ["text"])
+    , ("net",  Set.empty)
+    , ("text", Set.empty)
+    ]
+
+  cyclic :: DepGraph
+  cyclic = Map.insert "text" (Set.singleton "app") sample
+
+  uniform :: [Pkg] -> [Int] -> Domains
+  uniform ps vs = Map.fromList [(p, Set.fromList vs) | p <- ps]
+
+  ------------------------------------------------------------------
+  -- Part 1: Building and querying the graph
+
+  fromEdges :: [Pkg] -> [(Pkg, Pkg)] -> DepGraph
+  fromEdges = undefined
+
+  dependents :: DepGraph -> DepGraph
+  dependents = undefined
+
+  leaves :: DepGraph -> Set Pkg
+  leaves = undefined
+
+  closure :: DepGraph -> Pkg -> Either DepError (Set Pkg)
+  closure = undefined
+
+  ------------------------------------------------------------------
+  -- Part 2: Ordering
+
+  topoOrder :: DepGraph -> Either DepError [Pkg]
+  topoOrder = undefined
+
+  layers :: DepGraph -> Either DepError [[Pkg]]
+  layers = undefined
+
+  ------------------------------------------------------------------
+  -- Part 3: Constraint propagation
+
+  narrow :: Domains -> Constraint -> Domains
+  narrow = undefined
+
+  propagate :: [Constraint] -> Domains -> Either Pkg Domains
+  propagate = undefined
+
+  ------------------------------------------------------------------
+  -- Part 4: Search and install plans
+
+  solve :: [Constraint] -> Domains -> Maybe (Map Pkg Int)
+  solve = undefined
+
+  installPlan :: DepGraph -> [Constraint] -> Domains -> Either String [(Pkg, Int)]
+  installPlan = undefined
+solutionCode: |
+  module DepSolver where
+
+  import Data.Foldable (asum)
+  import Data.List (foldl')
+  import Data.Map (Map)
+  import qualified Data.Map as Map
+  import Data.Set (Set)
+  import qualified Data.Set as Set
+
+  -- | A package name.
+  type Pkg = String
+
+  -- | Each package maps to the set of packages it depends on directly.
+  --   Invariant: every package mentioned anywhere is a key.
+  type DepGraph = Map Pkg (Set Pkg)
+
+  data DepError = Unknown Pkg | Cycle [Pkg]
+    deriving (Eq, Show)
+
+  -- | Candidate versions for each package.
+  type Domains = Map Pkg (Set Int)
+
+  data Constraint
+    = Pin Pkg Int       -- ^ the package must be exactly this version
+    | Exclude Pkg Int   -- ^ the package must not be this version
+    | Below Pkg Pkg     -- ^ version of the first < version of the second
+    | Differ Pkg Pkg    -- ^ the two packages must have different versions
+    deriving (Eq, Show)
+
+  ------------------------------------------------------------------
+  -- Provided examples (used by the tests)
+
+  sample :: DepGraph
+  sample = Map.fromList
+    [ ("app",  Set.fromList ["http", "json"])
+    , ("http", Set.fromList ["net", "text"])
+    , ("json", Set.fromList ["text"])
+    , ("net",  Set.empty)
+    , ("text", Set.empty)
+    ]
+
+  cyclic :: DepGraph
+  cyclic = Map.insert "text" (Set.singleton "app") sample
+
+  uniform :: [Pkg] -> [Int] -> Domains
+  uniform ps vs = Map.fromList [(p, Set.fromList vs) | p <- ps]
+
+  ------------------------------------------------------------------
+  -- Part 1: Building and querying the graph
+
+  fromEdges :: [Pkg] -> [(Pkg, Pkg)] -> DepGraph
+  fromEdges ps es = Map.unionWith Set.union nodes deps
+    where
+      nodes = Map.fromList [(p, Set.empty) | p <- ps ++ concat [[a, b] | (a, b) <- es]]
+      deps  = Map.fromListWith Set.union [(a, Set.singleton b) | (a, b) <- es]
+
+  dependents :: DepGraph -> DepGraph
+  dependents g = Map.unionWith Set.union (Map.map (const Set.empty) g) reversed
+    where
+      reversed = Map.fromListWith Set.union
+        [(d, Set.singleton p) | (p, ds) <- Map.toList g, d <- Set.toList ds]
+
+  leaves :: DepGraph -> Set Pkg
+  leaves = Map.keysSet . Map.filter Set.null
+
+  closure :: DepGraph -> Pkg -> Either DepError (Set Pkg)
+  closure g p
+    | Map.notMember p g = Left (Unknown p)
+    | otherwise         = Right (go Set.empty (Set.singleton p))
+    where
+      go seen frontier
+        | Set.null frontier = seen
+        | otherwise =
+            let seen' = Set.union seen frontier
+                next  = Set.unions [Map.findWithDefault Set.empty q g | q <- Set.toList frontier]
+            in go seen' (Set.difference next seen')
+
+  ------------------------------------------------------------------
+  -- Part 2: Ordering
+
+  -- Kahn's algorithm with a Set as the ready queue: O((V + E) log V).
+  topoOrder :: DepGraph -> Either DepError [Pkg]
+  topoOrder g = go (Map.map Set.size g) (leaves g) []
+    where
+      users = dependents g
+      go indeg ready acc = case Set.minView ready of
+        Nothing
+          | length acc == Map.size g -> Right (reverse acc)
+          | otherwise                -> Left (Cycle (Map.keys (Map.filter (> 0) indeg)))
+        Just (p, ready') ->
+          let us      = Map.findWithDefault Set.empty p users
+              indeg'  = Set.foldr (Map.adjust (subtract 1)) indeg us
+              newly   = Set.filter (\u -> Map.findWithDefault 0 u indeg' == 0) us
+          in go indeg' (Set.union ready' newly) (p : acc)
+
+  layers :: DepGraph -> Either DepError [[Pkg]]
+  layers g = go Set.empty (Map.keysSet g)
+    where
+      go done todo
+        | Set.null todo  = Right []
+        | Set.null layer = Left (Cycle (Set.toList todo))
+        | otherwise      = (Set.toList layer :) <$> go (Set.union done layer) (Set.difference todo layer)
+        where
+          layer = Set.filter (\p -> Map.findWithDefault Set.empty p g `Set.isSubsetOf` done) todo
+
+  ------------------------------------------------------------------
+  -- Part 3: Constraint propagation
+
+  narrow :: Domains -> Constraint -> Domains
+  narrow ds (Pin p v)     = Map.adjust (Set.filter (== v)) p ds
+  narrow ds (Exclude p v) = Map.adjust (Set.delete v) p ds
+  narrow ds (Below p q)   = case (Map.lookup p ds, Map.lookup q ds) of
+    (Just dp, Just dq) ->
+      let dp' = maybe Set.empty (\hi -> Set.filter (< hi) dp) (Set.lookupMax dq)
+          dq' = maybe Set.empty (\lo -> Set.filter (> lo) dq) (Set.lookupMin dp)
+      in Map.insert p dp' (Map.insert q dq' ds)
+    _ -> ds
+  narrow ds (Differ p q)  = removeFixed q p (removeFixed p q ds)
+    where
+      -- if `fixed` has exactly one candidate, remove it from `other`
+      removeFixed other fixed m = case Set.toList <$> Map.lookup fixed m of
+        Just [v] -> Map.adjust (Set.delete v) other m
+        _        -> m
+
+  propagate :: [Constraint] -> Domains -> Either Pkg Domains
+  propagate cs ds = case Map.lookupMin (Map.filter Set.null ds') of
+    Just (p, _)       -> Left p
+    Nothing
+      | ds' == ds     -> Right ds
+      | otherwise     -> propagate cs ds'
+    where
+      ds' = foldl' narrow ds cs
+
+  ------------------------------------------------------------------
+  -- Part 4: Search and install plans
+
+  solve :: [Constraint] -> Domains -> Maybe (Map Pkg Int)
+  solve cs ds = case propagate cs ds of
+    Left _ -> Nothing
+    Right ds' -> case [(Set.size d, p) | (p, d) <- Map.toList ds', Set.size d > 1] of
+      [] -> Just (Map.map Set.findMin ds')   -- every domain is a singleton here
+      open ->
+        let (_, p) = minimum open
+            vs     = Set.toDescList (Map.findWithDefault Set.empty p ds')
+        in asum [solve cs (Map.insert p (Set.singleton v) ds') | v <- vs]
+
+  installPlan :: DepGraph -> [Constraint] -> Domains -> Either String [(Pkg, Int)]
+  installPlan g cs ds = do
+    order <- either (Left . show) Right (topoOrder g)
+    case filter (`Map.notMember` ds) order of
+      (p : _) -> Left ("no versions for " ++ p)
+      []      -> Right ()
+    chosen <- maybe (Left "unsatisfiable") Right (solve cs (Map.restrictKeys ds (Map.keysSet g)))
+    pure [(p, v) | p <- order, Just v <- [Map.lookup p chosen]]
+techniqueNotes:
+- 'Part 1 is four short functions worth 20 marks: bank them in the first 30 minutes before touching the algorithms.'
+- '`Map.fromListWith Set.union` plus a second map of empty sets is the standard way to guarantee every mentioned node is a key.'
+- 'Use a `Set` as a priority queue (`Set.minView`) whenever the spec says "ties broken by name": it gives deterministic order and O(log n) operations.'
+- Write `propagate` as "one pass, then recurse if anything changed" — comparing `ds == ds` is cheap enough and obviously terminates because domains only shrink.
+- 'In `solve`, `asum` over a list of `Maybe` results is backtracking: laziness means later branches are never explored once one succeeds.'
+- If Part 4 is not working with 10 minutes left, make sure `installPlan` still type-checks with `= undefined` and comment out the attempt.
+parts:
+- id: part-1
+  label: Part 1
+  title: Building and Querying the Graph
+  marks: 20
+  spec: |
+    A `DepGraph` maps each package to the set of packages it depends on directly. Every package that
+    appears anywhere (as a key or inside a set) must be a key of the map.
+
+    Implement `fromEdges`, `dependents`, `leaves`, and `closure`.
+  requirements:
+  - '`fromEdges ps es` builds a graph where `(a, b)` in `es` means *a depends on b*; every package in `ps` or in any edge is a key (with an empty set if it has no dependencies).'
+  - '`dependents g` reverses the graph: each package maps to the set of packages that depend on it directly. It has exactly the same keys as `g`.'
+  - '`leaves g` is the set of packages with no dependencies.'
+  - '`closure g p` returns `p` together with everything it depends on transitively, or `Left (Unknown p)` if `p` is not a key. It must terminate on cyclic graphs.'
+  hints:
+  - '`Map.unionWith Set.union` a map of empty sets with the real dependency map to satisfy the "every package is a key" invariant.'
+  - '`Map.keysSet . Map.filter Set.null` is all of `leaves`.'
+  - For `closure`, keep a `seen` set and a `frontier` set; stop when the frontier is empty.
+  tests:
+  - name: fromEdges adds isolated and edge-only packages
+    expr: fromEdges ["solo"] [("a", "b"), ("a", "c"), ("b", "c")]
+    expected: Map.fromList [("a", Set.fromList ["b", "c"]), ("b", Set.singleton "c"), ("c", Set.empty), ("solo", Set.empty)]
+  - name: dependents reverses every edge and keeps all keys
+    expr: dependents sample
+    expected: Map.fromList [("app", Set.empty), ("http", Set.singleton "app"), ("json", Set.singleton "app"), ("net", Set.singleton "http"), ("text", Set.fromList ["http", "json"])]
+  - name: leaves
+    expr: leaves sample
+    expected: Set.fromList ["net", "text"]
+  - name: closure is transitive and includes the package
+    expr: closure sample "http"
+    expected: Right (Set.fromList ["http", "net", "text"])
+  - name: closure terminates on a cycle
+    expr: closure cyclic "json"
+    expected: Right (Set.fromList ["app", "http", "json", "net", "text"])
+  - name: closure of an unknown package
+    expr: closure sample "zlib"
+    expected: Left (Unknown "zlib")
+- id: part-2
+  label: Part 2
+  title: Install Order and Build Layers
+  marks: 20
+  spec: |
+    Packages must be installed after all of their dependencies.
+
+    Implement `topoOrder` (a single install order) and `layers` (groups that could be built in parallel).
+  requirements:
+  - '`topoOrder g` lists every package after all of its dependencies. Whenever several packages are ready, pick the alphabetically smallest first.'
+  - If some packages can never be installed because of a cycle, return `Left (Cycle ps)` where `ps` is the sorted list of every package that could not be ordered (cycle members and anything depending on them).
+  - '`layers g` returns layer 0 = the leaves, and layer n = every remaining package whose dependencies are all in earlier layers. Each layer is sorted. Cycles are reported exactly as for `topoOrder`.'
+  - Both functions must be O((V + E) log V) or better for `topoOrder`; quadratic list scanning loses efficiency marks.
+  hints:
+  - 'Kahn''s algorithm: track the number of unresolved dependencies per package in a `Map Pkg Int`, and keep the ready packages in a `Set` so `Set.minView` gives the alphabetical tie-break.'
+  - Use `dependents` from Part 1 to find which packages to update after installing one.
+  - For `layers`, `Set.isSubsetOf` against the set of finished packages decides readiness.
+  tests:
+  - name: topoOrder respects dependencies and alphabetical ties
+    expr: topoOrder sample
+    expected: Right ["net", "text", "http", "json", "app"]
+  - name: layers
+    expr: layers sample
+    expected: Right [["net", "text"], ["http", "json"], ["app"]]
+  - name: topoOrder reports every blocked package
+    expr: topoOrder cyclic
+    expected: Left (Cycle ["app", "http", "json", "text"])
+  - name: layers reports the same cycle
+    expr: layers cyclic
+    expected: Left (Cycle ["app", "http", "json", "text"])
+  - name: Empty graph
+    expr: (topoOrder Map.empty, layers Map.empty)
+    expected: (Right [], Right [])
+  - name: topoOrder is a valid order on random acyclic graphs
+    expr: '\es -> let g = fromEdges [] [(show (max a b), show (min a b)) | (a, b) <- es :: [(Int, Int)], a /= b]; pos = Map.fromList (zip (either (const []) id (topoOrder g)) [0 :: Int ..]) in Map.size pos == Map.size g && and [Map.lookup d pos < Map.lookup p pos | (p, ds) <- Map.toList g, d <- Set.toList ds]'
+    kind: quickcheck
+- id: part-3
+  label: Part 3
+  title: Version Constraint Propagation
+  marks: 25
+  spec: |
+    Each package has a `Set Int` of candidate versions (`Domains`). Constraints remove candidates that
+    cannot be part of any solution. Constraints that mention a package missing from the domains are
+    ignored, and you may assume the two packages in `Below`/`Differ` are distinct.
+
+    Implement `narrow` (apply one constraint once) and `propagate` (apply all constraints repeatedly until
+    nothing changes).
+  requirements:
+  - '`Pin p v` keeps only `v` in the domain of `p` (possibly leaving it empty).'
+  - '`Exclude p v` removes `v` from the domain of `p`.'
+  - '`Below p q` keeps the versions of `p` strictly below the largest version of `q`, and the versions of `q` strictly above the smallest version of `p` (both computed from the domains *before* this step). If either domain is empty, both become empty.'
+  - '`Differ p q`: if either domain is a singleton `{v}`, remove `v` from the other.'
+  - '`propagate cs ds` applies `narrow` with every constraint in order (one pass), and repeats until a pass changes nothing, returning `Right` the fixpoint. As soon as a pass leaves some domain empty, return `Left p` for the alphabetically smallest such package.'
+  hints:
+  - '`Set.lookupMin`/`Set.lookupMax` are total; `Set.findMin` is not.'
+  - '`foldl'' narrow ds cs` is exactly one pass.'
+  - 'Termination: a pass either changes nothing (stop) or strictly shrinks at least one finite domain.'
+  tests:
+  - name: Pin and Exclude
+    expr: (narrow (uniform ["a"] [1, 2, 3]) (Pin "a" 2), narrow (uniform ["a"] [1, 2, 3]) (Exclude "a" 2))
+    expected: (uniform ["a"] [2], uniform ["a"] [1, 3])
+  - name: Below narrows both sides once
+    expr: narrow (uniform ["a", "b"] [1, 2, 3]) (Below "a" "b")
+    expected: Map.fromList [("a", Set.fromList [1, 2]), ("b", Set.fromList [2, 3])]
+  - name: Differ removes a fixed value
+    expr: narrow (Map.fromList [("a", Set.singleton 2), ("b", Set.fromList [1, 2, 3])]) (Differ "a" "b")
+    expected: Map.fromList [("a", Set.singleton 2), ("b", Set.fromList [1, 3])]
+  - name: propagate reaches the fixpoint of a chain
+    expr: propagate [Below "a" "b", Below "b" "c"] (uniform ["a", "b", "c"] [1, 2, 3])
+    expected: Right (Map.fromList [("a", Set.singleton 1), ("b", Set.singleton 2), ("c", Set.singleton 3)])
+  - name: Contradiction reports the smallest empty package
+    expr: propagate [Below "b" "a", Below "a" "b"] (uniform ["a", "b"] [1, 2, 3])
+    expected: Left "a"
+  - name: Unknown packages are ignored
+    expr: propagate [Pin "zz" 1, Differ "a" "zz"] (uniform ["a"] [1, 2])
+    expected: Right (uniform ["a"] [1, 2])
+  - name: propagate only ever shrinks domains
+    expr: '\vs -> let ds = uniform ["a", "b", "c"] (vs :: [Int]) in case propagate [Below "a" "b", Differ "b" "c", Exclude "c" 0] ds of { Right ds'' -> and (Map.intersectionWith Set.isSubsetOf ds'' ds); Left _ -> True }'
+    kind: quickcheck
+- id: part-4
+  label: Part 4
+  title: Backtracking Solver and Install Plan
+  marks: 35
+  spec: |
+    Propagation alone may leave several candidates. Complete the search, then combine everything into
+    an install plan.
+  requirements:
+  - '`solve cs ds` propagates first; if that fails return `Nothing`. If every domain is a singleton, return the assignment.'
+  - Otherwise choose the package with the **fewest** remaining candidates (more than one), ties broken alphabetically; try its candidates from the **newest** (largest) down, pinning one at a time and recursing. Return the first solution found, or `Nothing` if none exists.
+  - '`installPlan g cs ds` returns the chosen `(package, version)` pairs in `topoOrder` order.'
+  - 'Errors: a cycle gives `Left (show err)`; otherwise the first package in install order with no entry in `ds` gives `Left ("no versions for " ++ p)`; otherwise no solution gives `Left "unsatisfiable"`. Domains for packages not in `g` are ignored.'
+  hints:
+  - '`asum :: [Maybe a] -> Maybe a` returns the first `Just` and never evaluates the rest.'
+  - '`minimum [(Set.size d, p) | ...]` picks the smallest domain with an alphabetical tie-break for free.'
+  - In `installPlan`, the `Either String` monad lets you chain the three failure checks in a `do` block; `Map.restrictKeys` drops irrelevant domains.
+  tests:
+  - name: solve prefers the newest version of the first open package
+    expr: solve [Below "a" "b"] (uniform ["a", "b"] [1, 2, 3])
+    expected: Just (Map.fromList [("a", 2), ("b", 3)])
+  - name: solve backtracks over Differ
+    expr: solve [Differ "a" "b", Differ "b" "c", Differ "a" "c"] (uniform ["a", "b", "c"] [1, 2, 3])
+    expected: Just (Map.fromList [("a", 3), ("b", 2), ("c", 1)])
+  - name: Pigeonhole is unsatisfiable
+    expr: solve [Differ "a" "b", Differ "b" "c", Differ "a" "c"] (uniform ["a", "b", "c"] [1, 2])
+    expected: Nothing
+  - name: installPlan in topological order
+    expr: installPlan sample [Below "text" "json"] (uniform (Map.keys sample) [1, 2])
+    expected: Right [("net", 2), ("text", 1), ("http", 2), ("json", 2), ("app", 2)]
+  - name: installPlan reports cycles
+    expr: installPlan cyclic [] (uniform (Map.keys sample) [1, 2])
+    expected: Left (show (Cycle ["app", "http", "json", "text"]))
+  - name: installPlan reports the first package without versions
+    expr: installPlan sample [] (Map.delete "json" (uniform (Map.keys sample) [1, 2]))
+    expected: Left "no versions for json"
+  - name: installPlan reports unsatisfiable constraints
+    expr: installPlan sample [Pin "app" 3] (uniform (Map.keys sample) [1, 2])
+    expected: Left "unsatisfiable"
+  - name: Solutions satisfy every Differ constraint
+    expr: '\n -> let k = 3 + n `mod` 3; ps = ["p" ++ show i | i <- [1 .. k :: Int]]; cs = [Differ a b | a <- ps, b <- ps, a < b] in fmap (Set.size . Set.fromList . Map.elems) (solve cs (uniform ps [1 .. k])) == Just k'
+    kind: quickcheck

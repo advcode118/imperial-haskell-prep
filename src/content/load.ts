@@ -9,6 +9,7 @@ import {
 
 import rawTechnique from './technique.yaml';
 import rawPaper1 from './exams/paper1.yaml';
+import rawPaper2 from './exams/paper2.yaml';
 import rawComingSoon from './exams/coming-soon.yaml';
 
 import rawD1 from './drills/01-trees-adts.yaml';
@@ -67,6 +68,7 @@ const comingSoonList = ((rawComingSoon as ComingSoonFile)?.papers ?? []).map((p,
 
 export const ALL_EXAMS: ExamPaper[] = [
   validateExamPaper(rawPaper1, 'paper1.yaml'),
+  validateExamPaper(rawPaper2, 'paper2.yaml'),
   ...comingSoonList,
 ];
 

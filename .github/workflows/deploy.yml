@@ -32,7 +32,7 @@ jobs:
       - name: Install QuickCheck for check:haskell
         run: |
           cabal update
-          cabal install --lib QuickCheck
+          cabal install --lib QuickCheck containers
 
       - name: Install dependencies
         run: npm ci

@@ -77,7 +77,7 @@ async function runJob(job: Job, root: string, n: number): Promise<string | null>
   const { code } = buildTestHarnessProgram(job.source, job.tests, job.extraImports);
   writeFileSync(join(dir, 'Main.hs'), code);
   try {
-    await run(GHC, ['-O0', '-v0', '-outputdir', dir, '-o', join(dir, 'main'), join(dir, 'Main.hs')], {
+    await run(GHC, ['-O0', '-v0', '-package', 'containers', '-outputdir', dir, '-o', join(dir, 'main'), join(dir, 'Main.hs')], {
       maxBuffer: 16 * 1024 * 1024,
     });
   } catch (err) {

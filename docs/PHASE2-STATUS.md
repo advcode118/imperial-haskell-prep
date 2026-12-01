@@ -56,7 +56,7 @@ test with expected/actual.
 - `HASKELL_CHECK_ONLY=<substring>` limits the run to matching labels (for example `paper-2`).
 - `HASKELL_CHECK=skip` skips the check locally when GHC is not installed. It is rejected when
   `CI` is set, so CI always runs it.
-- QuickCheck must be visible to `ghc`: `cabal install --lib QuickCheck`.
+- QuickCheck and containers must be visible to `ghc`: `cabal install --lib QuickCheck containers` (a `--lib` install of QuickCheck alone writes a GHC environment file that hides `containers`).
 
 `npm run check` is now `typecheck → check:content → check:haskell → build → test:e2e`.
 `check:content` also validates every `paperN.yaml` and checks that part marks sum to the total.
@@ -64,7 +64,7 @@ test with expected/actual.
 ## CI
 
 `.github/workflows/deploy.yml` adds `haskell-actions/setup@v2` with GHC `9.8.4` and
-`cabal update && cabal install --lib QuickCheck` before `npm run check`. Node setup, npm
+`cabal update && cabal install --lib QuickCheck containers` before `npm run check`. Node setup, npm
 install, the Playwright browser install, and the Pages deploy are unchanged.
 
 ## Design changes

@@ -46,8 +46,8 @@ export function buildTestHarnessProgram(
   const usesQc = tests.some((t) => t.kind === 'quickcheck');
 
   const harnessImports = [
-    'import qualified Control.Exception as _IHPEx',
-    ...(usesQc ? ['import qualified Test.QuickCheck as _IHPQC'] : []),
+    'import qualified Control.Exception as IHPEx',
+    ...(usesQc ? ['import qualified Test.QuickCheck as IHPQC'] : []),
     ...extraImports,
   ];
 
@@ -62,14 +62,14 @@ export function buildTestHarnessProgram(
 
   const qcHelper = usesQc
     ? [
-        '_ihpRunQC :: _IHPQC.Testable prop => String -> prop -> IO ()',
+        '_ihpRunQC :: IHPQC.Testable prop => String -> prop -> IO ()',
         '_ihpRunQC name prop = do',
-        '  res <- _IHPEx.try (_IHPQC.quickCheckWithResult (_IHPQC.stdArgs { _IHPQC.chatty = False }) prop) :: IO (Either _IHPEx.SomeException _IHPQC.Result)',
+        '  res <- IHPEx.try (IHPQC.quickCheckWithResult (IHPQC.stdArgs { IHPQC.chatty = False }) prop) :: IO (Either IHPEx.SomeException IHPQC.Result)',
         '  case res of',
         '    Left err -> putStrLn $ "##ERROR\\t" ++ name ++ "\\t" ++ _ihpOneLine (show err)',
-        '    Right r -> if _IHPQC.isSuccess r',
+        '    Right r -> if IHPQC.isSuccess r',
         '      then putStrLn $ "##PASS\\t" ++ name',
-        '      else putStrLn $ "##FAIL\\t" ++ name ++ "\\tProperty holds\\t" ++ _ihpOneLine (_IHPQC.output r)',
+        '      else putStrLn $ "##FAIL\\t" ++ name ++ "\\tProperty holds\\t" ++ _ihpOneLine (IHPQC.output r)',
       ]
     : [];
 
@@ -79,14 +79,14 @@ export function buildTestHarnessProgram(
     '',
     '_ihpRunEq :: (Eq a, Show a) => String -> a -> a -> IO ()',
     '_ihpRunEq name expected actual = do',
-    '  res <- _IHPEx.try (do',
+    '  res <- IHPEx.try (do',
     '    let ok = expected == actual',
     '    let expStr = show expected',
     '    let actStr = show actual',
-    '    _ <- _IHPEx.evaluate (length expStr + length actStr)',
-    '    _ <- _IHPEx.evaluate ok',
+    '    _ <- IHPEx.evaluate (length expStr + length actStr)',
+    '    _ <- IHPEx.evaluate ok',
     '    return (ok, expStr, actStr)',
-    '    ) :: IO (Either _IHPEx.SomeException (Bool, String, String))',
+    '    ) :: IO (Either IHPEx.SomeException (Bool, String, String))',
     '  case res of',
     '    Left err -> putStrLn $ "##ERROR\\t" ++ name ++ "\\t" ++ _ihpOneLine (show err)',
     '    Right (True, _, _) -> putStrLn $ "##PASS\\t" ++ name',

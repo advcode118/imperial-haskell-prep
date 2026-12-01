@@ -1,0 +1,137 @@
+drills:
+  - id: map-invert-index
+    topic: map-set
+    title: Invert a Tag Map (`Map k (Set v) -> Map v (Set k)`)
+    kind: write
+    difficulty: exam
+    examSignal: Data.Map + Data.Set combined (explicit Jan Final warning)
+    prompt: |
+      Given a map from document IDs to sets of tags (`Map k (Set v)`), build the inverted index
+      mapping each tag to the set of document IDs carrying that tag (`Map v (Set k)`).
+      Documents with empty tag sets must not appear in the output.
+    starterCode: |
+      module InvertIndex where
+
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+      import Data.Set (Set)
+      import qualified Data.Set as Set
+
+      invertIndex :: (Ord k, Ord v) => Map k (Set v) -> Map v (Set k)
+      invertIndex = undefined
+    solutionCode: |
+      module InvertIndex where
+
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+      import Data.Set (Set)
+      import qualified Data.Set as Set
+
+      invertIndex :: (Ord k, Ord v) => Map k (Set v) -> Map v (Set k)
+      invertIndex = Map.foldrWithKey addDoc Map.empty
+        where
+          addDoc k vs acc =
+            Set.foldr (\v -> Map.insertWith Set.union v (Set.singleton k)) acc vs
+    ghciSample: "invertIndex (Map.fromList [(\"d1\", Set.fromList [1,2]), (\"d2\", Set.fromList [2,3])])"
+    hints:
+      - "Use `Map.foldrWithKey` to iterate over `(k, vs)` pairs, and `Set.foldr` over `vs`."
+      - "Combine colliding tag entries with `Map.insertWith Set.union v (Set.singleton k)`."
+    tests:
+      - name: "Empty map stays empty"
+        expr: "invertIndex (Map.empty :: Map String (Set Int))"
+        expected: "Map.empty"
+      - name: "Inverts shared tags cleanly"
+        expr: "invertIndex (Map.fromList [(\"d1\", Set.fromList [1 :: Int, 2]), (\"d2\", Set.fromList [2, 3])])"
+        expected: "Map.fromList [(1, Set.fromList [\"d1\"]), (2, Set.fromList [\"d1\", \"d2\"]), (3, Set.fromList [\"d2\"])]"
+      - name: "Empty tag set is ignored"
+        expr: "invertIndex (Map.fromList [(\"empty\", Set.empty :: Set Int), (\"d1\", Set.singleton 9)])"
+        expected: "Map.singleton 9 (Set.singleton \"d1\")"
+    explanation: >-
+      Combining `Map.foldrWithKey`, `Set.foldr`, and `Map.insertWith Set.union` solves the
+      inversion in 4 lines with O(E log V) complexity instead of flattening to lists and using `nub`.
+    techniqueNote: "Always qualify Data.Map as Map and Data.Set as Set to avoid clashes with Prelude."
+
+  - id: set-reachable-graph
+    topic: map-set
+    title: Graph Reachability with `Data.Map` & `Data.Set`
+    kind: write
+    difficulty: exam
+    examSignal: Handling cycles safely with a visited Set
+    prompt: |
+      A directed graph is represented as `type Graph a = Map a (Set a)`.
+      Implement `reachable :: Ord a => Graph a -> a -> Set a` returning the set of all nodes
+      reachable from `start` (including `start` itself), even when the graph contains cycles or
+      `start` has no outgoing entry in the map.
+    starterCode: |
+      module GraphReachable where
+
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+      import Data.Set (Set)
+      import qualified Data.Set as Set
+
+      type Graph a = Map a (Set a)
+
+      reachable :: Ord a => Graph a -> a -> Set a
+      reachable = undefined
+    solutionCode: |
+      module GraphReachable where
+
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+      import Data.Set (Set)
+      import qualified Data.Set as Set
+
+      type Graph a = Map a (Set a)
+
+      reachable :: Ord a => Graph a -> a -> Set a
+      reachable g start = go Set.empty (Set.singleton start)
+        where
+          go visited frontier
+            | Set.null frontier = visited
+            | otherwise =
+                let visited' = Set.union visited frontier
+                    nexts    = Set.unions [Map.findWithDefault Set.empty u g | u <- Set.toList frontier]
+                    frontier' = Set.difference nexts visited'
+                in go visited' frontier'
+    ghciSample: "reachable (Map.fromList [(1, Set.fromList [2]), (2, Set.fromList [1,3])]) 1"
+    hints:
+      - "Maintain `visited` and `frontier` sets. Terminate when `Set.null frontier`."
+      - "Use `Map.findWithDefault Set.empty u g` and subtract `visited'` via `Set.difference` so cycles terminate."
+    tests:
+      - name: "Start node absent from map still returns singleton"
+        expr: "reachable (Map.empty :: Graph Int) 5"
+        expected: "Set.singleton 5"
+      - name: "Handles cycles without diverging"
+        expr: "reachable (Map.fromList [(1 :: Int, Set.fromList [2]), (2, Set.fromList [1, 3]), (4, Set.fromList [5])]) 1"
+        expected: "Set.fromList [1, 2, 3]"
+      - name: "Multi-hop diamond graph"
+        expr: "reachable (Map.fromList [('a', Set.fromList ['b','c']), ('b', Set.fromList ['d']), ('c', Set.fromList ['d'])]) 'a'"
+        expected: "Set.fromList ['a','b','c','d']"
+    explanation: >-
+      Frontier-based BFS using `Set.union`, `Set.unions`, and `Set.difference` is concise,
+      guaranteed to terminate on cyclic graphs, and avoids O(n) list membership checks.
+
+  - id: map-insertwith-order
+    topic: map-set
+    title: "`Map.insertWith` Argument Order Trap"
+    kind: mc
+    difficulty: core
+    examSignal: Classic non-commutative combiner bug in Data.Map
+    prompt: |
+      What does the following expression evaluate to?
+    codeSnippet: |
+      Map.insertWith (++) "k" "NEW" (Map.singleton "k" "OLD")
+    choices:
+      - "Map.fromList [(\"k\", \"NEWOLD\")]"
+      - "Map.fromList [(\"k\", \"OLDNEW\")]"
+      - "Map.fromList [(\"k\", \"NEW\")]"
+      - "Compile error: (++) is not associative"
+    correctIndex: 0
+    hints:
+      - "Recall the signature and doc of `Map.insertWith f k new m`: it stores `f new old`."
+      - "You can verify this in Lexis in 2 seconds with `:doc Data.Map.insertWith`."
+    explanation: >-
+      `Map.insertWith f k newValue map` calls `f newValue oldValue` — the **new** value is the
+      first argument and the existing value is the second. The same convention applies to
+      `Map.fromListWith`. Always double-check with `:doc` for non-commutative combiners like `(++)` or `(-)`.

@@ -1,0 +1,350 @@
+id: paper-1
+number: 1
+title: "Binomial Priority Forest Engine"
+subtitle: "Trees, Foldable, O(log n) Forest Merges, and Map/Set Lazy-Deletion Scheduling"
+status: ready
+durationMinutes: 180
+totalMarks: 100
+topics:
+  - Trees & Recursive ADTs
+  - Foldable & Record Syntax
+  - Higher-Order Functions (unfoldr, foldl')
+  - Data.Map & Data.Set
+overview: >-
+  An original 3-hour exam-style paper practising the exact skills highlighted by Imperial
+  COMP40009 staff: recursive tree structures with strict invariants (binomial heaps),
+  Foldable instances, O(log n) merges, unfoldr-based extraction, and Data.Map / Data.Set
+  state management. Read all four parts before coding and keep the module compiling at every step.
+rulesSummary:
+  - "Do not delete or rename any required top-level type signature."
+  - "Leave unfinished functions as `= undefined` and wrap incomplete attempts in `{- ... -}`."
+  - "Aim for O(log n) forest operations and O(n log n) heapsort; avoid O(n^2) list appends."
+  - "Use the embedded GHCi tab (`:browse`, `:doc`, `:t`) just as in closed-book Lexis."
+
+skeletonCode: |
+  module PriorityForest where
+
+  import Data.Foldable (foldMap, toList)
+  import Data.List (foldl', unfoldr)
+  import Data.Map (Map)
+  import qualified Data.Map as Map
+  import Data.Set (Set)
+  import qualified Data.Set as Set
+
+  -- | A binomial tree of rank r has exactly 2^r nodes.
+  -- Children are stored in strictly DESCENDING rank order: [r-1, r-2 .. 0].
+  -- Min-heap invariant: root <= root of every child.
+  data BTree a = Node
+    { rank     :: Int
+    , root     :: a
+    , children :: [BTree a]
+    } deriving (Eq, Show)
+
+  -- | A binomial forest stores binomial trees in strictly ASCENDING rank order.
+  type BForest a = [BTree a]
+
+  -- ============================================================================
+  -- Part 1 (20 marks): Tree Foldable, Linking & Structural Validation
+  -- ============================================================================
+
+  instance Foldable BTree where
+    foldMap = undefined
+
+  link :: Ord a => BTree a -> BTree a -> BTree a
+  link = undefined
+
+  isValidTree :: Ord a => BTree a -> Bool
+  isValidTree = undefined
+
+  -- ============================================================================
+  -- Part 2 (30 marks): Forest Merge, Insertion & Minimum Extraction
+  -- ============================================================================
+
+  insertTree :: Ord a => BTree a -> BForest a -> BForest a
+  insertTree = undefined
+
+  insert :: Ord a => a -> BForest a -> BForest a
+  insert = undefined
+
+  merge :: Ord a => BForest a -> BForest a -> BForest a
+  merge = undefined
+
+  extractMin :: Ord a => BForest a -> Maybe (a, BForest a)
+  extractMin = undefined
+
+  -- ============================================================================
+  -- Part 3 (25 marks): Construction, Heapsort & Forest Invariant
+  -- ============================================================================
+
+  fromList :: Ord a => [a] -> BForest a
+  fromList = undefined
+
+  toSortedList :: Ord a => BForest a -> [a]
+  toSortedList = undefined
+
+  isValidForest :: Ord a => BForest a -> Bool
+  isValidForest = undefined
+
+  -- ============================================================================
+  -- Part 4 (25 marks): Priority Job Scheduler with Data.Map & Data.Set
+  -- ============================================================================
+
+  data Job = Job
+    { jobPrio :: Int
+    , jobId   :: String
+    } deriving (Eq, Ord, Show)
+
+  data Event
+    = Enqueue Job
+    | Cancel String
+    | Dispatch
+    deriving (Eq, Show)
+
+  runSchedule :: [Event] -> ([Job], Map String Int)
+  runSchedule = undefined
+
+solutionCode: |
+  module PriorityForest where
+
+  import Data.Foldable (foldMap, toList)
+  import Data.List (foldl', unfoldr)
+  import Data.Map (Map)
+  import qualified Data.Map as Map
+  import Data.Set (Set)
+  import qualified Data.Set as Set
+
+  data BTree a = Node
+    { rank     :: Int
+    , root     :: a
+    , children :: [BTree a]
+    } deriving (Eq, Show)
+
+  type BForest a = [BTree a]
+
+  -- Part 1
+
+  instance Foldable BTree where
+    foldMap f (Node _ x cs) = f x <> foldMap (foldMap f) cs
+
+  link :: Ord a => BTree a -> BTree a -> BTree a
+  link t1@(Node r x1 cs1) t2@(Node _ x2 cs2)
+    | x1 <= x2  = Node (r + 1) x1 (t2 : cs1)
+    | otherwise = Node (r + 1) x2 (t1 : cs2)
+
+  isValidTree :: Ord a => BTree a -> Bool
+  isValidTree (Node r x cs) =
+    r >= 0
+      && map rank cs == reverse [0 .. r - 1]
+      && all (\c -> x <= root c && isValidTree c) cs
+
+  -- Part 2
+
+  insertTree :: Ord a => BTree a -> BForest a -> BForest a
+  insertTree t [] = [t]
+  insertTree t (t' : ts)
+    | rank t < rank t' = t : t' : ts
+    | otherwise        = insertTree (link t t') ts
+
+  insert :: Ord a => a -> BForest a -> BForest a
+  insert x = insertTree (Node 0 x [])
+
+  merge :: Ord a => BForest a -> BForest a -> BForest a
+  merge [] h2 = h2
+  merge h1 [] = h1
+  merge h1@(t1 : ts1) h2@(t2 : ts2)
+    | rank t1 < rank t2 = t1 : merge ts1 h2
+    | rank t2 < rank t1 = t2 : merge h1 ts2
+    | otherwise         = insertTree (link t1 t2) (merge ts1 ts2)
+
+  removeMinTree :: Ord a => BForest a -> (BTree a, BForest a)
+  removeMinTree [t] = (t, [])
+  removeMinTree (t : ts)
+    | root t <= root t' = (t, ts)
+    | otherwise         = (t', t : ts')
+    where
+      (t', ts') = removeMinTree ts
+
+  extractMin :: Ord a => BForest a -> Maybe (a, BForest a)
+  extractMin [] = Nothing
+  extractMin ts = Just (root t, merge (reverse (children t)) rest)
+    where
+      (t, rest) = removeMinTree ts
+
+  -- Part 3
+
+  fromList :: Ord a => [a] -> BForest a
+  fromList = foldl' (flip insert) []
+
+  toSortedList :: Ord a => BForest a -> [a]
+  toSortedList = unfoldr extractMin
+
+  isValidForest :: Ord a => BForest a -> Bool
+  isValidForest fs =
+    and (zipWith (<) ranks (drop 1 ranks)) && all isValidTree fs
+    where
+      ranks = map rank fs
+
+  -- Part 4
+
+  data Job = Job
+    { jobPrio :: Int
+    , jobId   :: String
+    } deriving (Eq, Ord, Show)
+
+  data Event
+    = Enqueue Job
+    | Cancel String
+    | Dispatch
+    deriving (Eq, Show)
+
+  popActive :: BForest Job -> Set String -> Maybe (Job, BForest Job)
+  popActive f cancelled = case extractMin f of
+    Nothing -> Nothing
+    Just (j, f')
+      | Set.member (jobId j) cancelled -> popActive f' cancelled
+      | otherwise                      -> Just (j, f')
+
+  runSchedule :: [Event] -> ([Job], Map String Int)
+  runSchedule events = (reverse revDispatched, counts)
+    where
+      (_, _, revDispatched, counts) = foldl' step ([], Set.empty, [], Map.empty) events
+
+      step (f, cancelled, disp, cnt) (Enqueue j) =
+        (insert j f, Set.delete (jobId j) cancelled, disp, cnt)
+      step (f, cancelled, disp, cnt) (Cancel jid) =
+        (f, Set.insert jid cancelled, disp, cnt)
+      step (f, cancelled, disp, cnt) Dispatch =
+        case popActive f cancelled of
+          Nothing      -> (f, cancelled, disp, cnt)
+          Just (j, f') -> (f', cancelled, j : disp, Map.insertWith (+) (jobId j) 1 cnt)
+
+techniqueNotes:
+  - "Notice every function in the reference solution is 1–10 lines long. No helper exceeds 8 lines."
+  - "In Part 1, `reverse [0 .. r - 1]` safely yields `[]` when `r == 0` without tricky negative step ranges."
+  - "In Part 2, `extractMin` reuses `merge` on `reverse (children t)` because children are stored descending (`r-1 .. 0`) while a `BForest` is ascending."
+  - "In Part 3, `toSortedList = unfoldr extractMin` is a one-liner because `extractMin` already has the exact `s -> Maybe (a, s)` signature!"
+  - "In Part 3, `isValidForest` uses `drop 1 ranks` rather than partial `tail ranks` and binds `ranks = map rank fs` in `where` to avoid recomputing it."
+  - "In Part 4, accumulating dispatched jobs with `j : disp` and reversing once at the end keeps `runSchedule` O(m log n) instead of O(m^2)."
+
+parts:
+  - id: part-1
+    label: "Part 1"
+    title: "Tree Foldable, Linking & Invariant Checks"
+    marks: 20
+    spec: >-
+      Implement the `Foldable BTree` instance (pre-order: root followed by children left-to-right),
+      `link` to combine two equal-rank trees while preserving the min-heap invariant, and
+      `isValidTree` to verify rank consistency and heap ordering throughout a tree.
+    requirements:
+      - "`foldMap f (Node _ x cs)` visits `x` first, then each child in `cs` from left to right."
+      - "`link t1 t2` assumes `rank t1 == rank t2`, increments rank by 1, keeps the smaller root on top (preferring `t1` on ties), and prepends the other tree to its `children`."
+      - "`isValidTree` checks `rank >= 0`, `map rank children == reverse [0 .. rank - 1]`, and that every child satisfies `root parent <= root child` recursively."
+    hints:
+      - "Use as-patterns `t1@(Node r x1 cs1)` in `link` to avoid reconstructing the subtrees."
+      - "For `Foldable BTree`: `f x <> foldMap (foldMap f) cs`."
+    tests:
+      - name: "Foldable toList visits pre-order"
+        expr: "toList (Node 2 (1 :: Int) [Node 1 3 [Node 0 5 []], Node 0 2 []])"
+        expected: "[1,3,5,2]"
+      - name: "link places smaller root on top and increments rank"
+        expr: "link (Node 0 (10 :: Int) []) (Node 0 4 [])"
+        expected: "Node 1 4 [Node 0 10 []]"
+      - name: "isValidTree accepts valid rank-2 tree"
+        expr: "isValidTree (link (link (Node 0 (5 :: Int) []) (Node 0 2 [])) (link (Node 0 9 []) (Node 0 1 [])))"
+        expected: "True"
+      - name: "isValidTree rejects heap-order violation"
+        expr: "isValidTree (Node 1 (10 :: Int) [Node 0 3 []])"
+        expected: "False"
+      - name: "isValidTree rejects wrong child rank order"
+        expr: "isValidTree (Node 2 (1 :: Int) [Node 0 2 [], Node 1 3 [Node 0 4 []]])"
+        expected: "False"
+
+  - id: part-2
+    label: "Part 2"
+    title: "Forest Merge, Insertion & Minimum Extraction"
+    marks: 30
+    spec: >-
+      Implement the core binomial heap operations on `BForest a`: inserting a tree with carry
+      propagation (`insertTree`), inserting a singleton value (`insert`), merging two ascending-rank
+      forests (`merge`), and extracting the minimum element (`extractMin`).
+    requirements:
+      - "`insertTree t fs` assumes `rank t <= rank (head fs)` when `fs` is non-empty; if ranks are equal, `link` them and carry forward."
+      - "`insert x` creates a rank-0 `Node 0 x []` and delegates to `insertTree`."
+      - "`merge` runs in O(log n) time, mirroring binary addition over the two ascending-rank forests."
+      - "`extractMin` returns `Nothing` for `[]`, and `Just (minVal, restForest)` otherwise, merging `reverse (children minTree)` back with the remaining trees."
+    hints:
+      - "Write a small helper `removeMinTree :: Ord a => BForest a -> (BTree a, BForest a)` for non-empty forests."
+      - "Remember children inside `BTree` are stored in descending rank order `[r-1 .. 0]`, so `reverse (children t)` is already a valid ascending `BForest`."
+    tests:
+      - name: "insert into empty forest creates rank-0 tree"
+        expr: "insert (7 :: Int) []"
+        expected: "[Node 0 7 []]"
+      - name: "insert two items links into rank-1 tree"
+        expr: "insert (3 :: Int) (insert 8 [])"
+        expected: "[Node 1 3 [Node 0 8 []]]"
+      - name: "merge combines two forests preserving valid ranks and min"
+        expr: "fmap fst (extractMin (merge (insert (5 :: Int) (insert 2 [])) (insert 1 (insert 4 []))))"
+        expected: "Just 1"
+      - name: "extractMin on empty forest returns Nothing"
+        expr: "extractMin ([] :: BForest Int)"
+        expected: "Nothing"
+      - name: "extractMin pops elements in ascending order"
+        expr: "let f0 = insert (4 :: Int) (insert 1 (insert 3 (insert 2 []))) in case extractMin f0 of { Just (a, f1) -> case extractMin f1 of { Just (b, _) -> (a, b); _ -> (-1,-1) }; _ -> (-1,-1) }"
+        expected: "(1, 2)"
+
+  - id: part-3
+    label: "Part 3"
+    title: "Construction, Heapsort & Forest Invariant"
+    marks: 25
+    spec: >-
+      Build a forest from an arbitrary list (`fromList`), drain it into sorted ascending order
+      (`toSortedList`), and verify the full binomial forest invariant (`isValidForest`).
+    requirements:
+      - "`fromList` inserts all elements using a strict left fold (`foldl'`)."
+      - "`toSortedList` drains the forest in ascending order (hint: `Data.List.unfoldr`)."
+      - "`isValidForest` checks both that tree ranks are strictly increasing and that every tree satisfies `isValidTree`."
+    hints:
+      - "`toSortedList` is a single line with `unfoldr extractMin`."
+      - "In `isValidForest`, bind `ranks = map rank fs` in a `where` clause so you don't map twice."
+    extraImports:
+      - "import Data.List (sort)"
+    tests:
+      - name: "fromList produces a valid binomial forest"
+        expr: "isValidForest (fromList [9, 1, 5, 3, 7, 2, 8, 4, 6 :: Int])"
+        expected: "True"
+      - name: "isValidForest rejects duplicate ranks"
+        expr: "isValidForest [Node 0 (1 :: Int) [], Node 0 2 []]"
+        expected: "False"
+      - name: "toSortedList sorts empty and duplicate lists"
+        expr: "(toSortedList (fromList ([] :: [Int])), toSortedList (fromList [3, 1, 2, 1, 3 :: Int]))"
+        expected: "([], [1, 1, 2, 3, 3])"
+      - name: "QuickCheck: toSortedList . fromList == Data.List.sort"
+        kind: quickcheck
+        expr: "\\xs -> let ys = (xs :: [Int]) in isValidForest (fromList ys) && toSortedList (fromList ys) == sort ys"
+
+  - id: part-4
+    label: "Part 4"
+    title: "Priority Job Scheduler (`Data.Map` & `Data.Set`)"
+    marks: 25
+    spec: >-
+      Combine your `BForest` with `Data.Set` (for O(log n) lazy cancellation) and `Data.Map`
+      (for O(log n) per-job dispatch counts) to simulate a stream of scheduler `Event`s.
+    requirements:
+      - "`Job` compares by `(jobPrio, jobId)` ascending (lower `jobPrio` number = higher urgency)."
+      - "`Enqueue j` inserts `j` into the forest and removes `jobId j` from the cancelled set."
+      - "`Cancel jid` adds `jid` to the cancelled set (lazy deletion — do not scan the forest)."
+      - "`Dispatch` extracts the minimum non-cancelled job (discarding cancelled roots via `extractMin`), appends it to the dispatch log, and increments its count in `Map String Int`. If no active job remains, it is a no-op."
+      - "Return `(dispatchedJobsInOrder, dispatchCountMap)` without O(n^2) list concatenation."
+    hints:
+      - "Write a 5-line helper `popActive :: BForest Job -> Set String -> Maybe (Job, BForest Job)` that loops on `extractMin` while `Set.member (jobId j) cancelled`."
+      - "Accumulate dispatched jobs in reverse with `j : disp` and call `reverse` once at the end."
+    tests:
+      - name: "Dispatch on empty queue is a no-op"
+        expr: "runSchedule [Dispatch, Cancel \"ghost\", Dispatch]"
+        expected: "([], Map.empty)"
+      - name: "Dispatches in priority order and skips cancelled jobs"
+        expr: "runSchedule [Enqueue (Job 5 \"low\"), Enqueue (Job 1 \"urgent\"), Enqueue (Job 2 \"mid\"), Cancel \"urgent\", Dispatch, Dispatch]"
+        expected: "([Job 2 \"mid\", Job 5 \"low\"], Map.fromList [(\"mid\", 1), (\"low\", 1)])"
+      - name: "Tracks multiple dispatches of the same jobId and re-enqueue clears cancellation"
+        expr: "runSchedule [Enqueue (Job 2 \"sync\"), Cancel \"sync\", Enqueue (Job 1 \"sync\"), Dispatch, Enqueue (Job 3 \"sync\"), Dispatch]"
+        expected: "([Job 1 \"sync\", Job 3 \"sync\"], Map.singleton \"sync\" 2)"

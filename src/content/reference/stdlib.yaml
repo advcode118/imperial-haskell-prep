@@ -1,0 +1,622 @@
+modules:
+  - module: Prelude
+    aliases: [P]
+    summary: Core functions, operators, numeric/list basics, Functor/Applicative/Monad re-exports
+    entries:
+      - name: iterate
+        module: Prelude
+        signature: "(a -> a) -> a -> [a]"
+        doc: "Builds the infinite list [x, f x, f (f x), ...]. Staff-highlighted high-leverage combinator for repeated state transitions, simulations, and fixed-point searches (combine with dropWhile or take)."
+        example: "take 5 (iterate (*2) 1) == [1,2,4,8,16]"
+      - name: concatMap
+        module: Prelude
+        signature: "Foldable t => (a -> [b]) -> t a -> [b]"
+        doc: "Maps a list-producing function over every element and concatenates the results. Prefer over concat . map f; note that for lists this is flip (>>=)."
+        example: "concatMap (\\x -> [x, -x]) [1,2] == [1,-1,2,-2]"
+      - name: foldr
+        module: Prelude
+        signature: "Foldable t => (a -> b -> b) -> b -> t a -> b"
+        doc: "Right-associative fold. Short-circuits on lazy combining operators like (&&), (||), and (:), so it works on infinite lists when the operator is non-strict in its second argument."
+        example: "foldr (:) [4,5] [1,2,3] == [1,2,3,4,5]"
+      - name: foldl
+        module: Prelude
+        signature: "Foldable t => (b -> a -> b) -> b -> t a -> b"
+        doc: "Left-associative lazy fold. Usually causes space leaks on large lists because thunks accumulate; prefer Data.List.foldl' for strict accumulation (sums, maps, counters)."
+        example: "foldl (-) 10 [1,2,3] == 4"
+      - name: scanl
+        module: Prelude
+        signature: "(b -> a -> b) -> b -> [a] -> [b]"
+        doc: "Like foldl, but returns the list of all intermediate accumulator values starting with the initial value."
+        example: "scanl (+) 0 [1,2,3] == [0,1,3,6]"
+      - name: zipWith
+        module: Prelude
+        signature: "(a -> b -> c) -> [a] -> [b] -> [c]"
+        doc: "Combines two lists element-wise with a binary function, stopping at the shorter list. Clean way to compute adjacent differences: zipWith (-) (tail xs) xs."
+        example: "zipWith (+) [1,2,3] [10,20] == [11,22]"
+      - name: span
+        module: Prelude
+        signature: "(a -> Bool) -> [a] -> ([a], [a])"
+        doc: "Splits a list into the longest prefix satisfying p and the remainder in a single O(n) pass. Prefer over (takeWhile p xs, dropWhile p xs), which traverses twice."
+        example: "span (<3) [1,2,3,1] == ([1,2],[3,1])"
+      - name: break
+        module: Prelude
+        signature: "(a -> Bool) -> [a] -> ([a], [a])"
+        doc: "Splits a list at the first element satisfying p (dual of span: break p == span (not . p)). Single-pass O(n)."
+        example: "break (== ',') \"abc,def\" == (\"abc\",\",def\")"
+      - name: splitAt
+        module: Prelude
+        signature: "Int -> [a] -> ([a], [a])"
+        doc: "Returns (take n xs, drop n xs) in one traversal."
+        example: "splitAt 2 [10,20,30,40] == ([10,20],[30,40])"
+      - name: either
+        module: Prelude
+        signature: "(a -> c) -> (b -> c) -> Either a b -> c"
+        doc: "Case analysis on Either: applies the first function to Left and the second to Right."
+        example: "either length (*2) (Left \"hi\") == 2"
+      - name: maybe
+        module: Prelude
+        signature: "b -> (a -> b) -> Maybe a -> b"
+        doc: "Case analysis on Maybe: returns the default value for Nothing, or applies f to the value inside Just."
+        example: "maybe 0 (+1) (Just 5) == 6"
+      - name: "."
+        module: Prelude
+        signature: "(b -> c) -> (a -> b) -> a -> c"
+        fixity: "infixr 9"
+        doc: "Function composition. Use to express clean pipelines for readability; GHC fuses standard pipelines automatically."
+        example: "(show . (+1)) 4 == \"5\""
+      - name: "$"
+        module: Prelude
+        signature: "(a -> b) -> a -> b"
+        fixity: "infixr 0"
+        doc: "Low-precedence right-associative function application used to eliminate nested parentheses."
+        example: "sum $ map (*2) [1,2,3] == 12"
+      - name: "<>"
+        module: Prelude
+        signature: "Semigroup a => a -> a -> a"
+        fixity: "infixr 6"
+        doc: "Associative binary operation of Semigroup. Preferred over mappend in modern GHC."
+        example: "\"ab\" <> \"cd\" == \"abcd\""
+      - name: flip
+        module: Prelude
+        signature: "(a -> b -> c) -> b -> a -> c"
+        doc: "Reverses the order of the first two arguments of a function."
+        example: "flip (:) [2,3] 1 == [1,2,3]"
+      - name: curry
+        module: Prelude
+        signature: "((a, b) -> c) -> a -> b -> c"
+        doc: "Converts an uncurried function on pairs to a curried two-argument function."
+        example: "curry fst 1 2 == 1"
+      - name: uncurry
+        module: Prelude
+        signature: "(a -> b -> c) -> (a, b) -> c"
+        doc: "Converts a curried two-argument function to one taking a pair. Handy when mapping over Map.toList."
+        example: "map (uncurry (+)) [(1,2),(3,4)] == [3,7]"
+      - name: undefined
+        module: Prelude
+        signature: "HasCallStack => a"
+        doc: "Polymorphic bottom value that typechecks at any type. Crucial for exam compilation safety: stub unfinished required functions with `= undefined` rather than deleting them."
+        example: "todoPart3 :: Int -> [Int]\ntodoPart3 = undefined"
+
+  - module: Data.List
+    aliases: [List, L]
+    summary: Strict folds, sorting, grouping, partitioning, unfolds, and list utilities
+    entries:
+      - name: foldl'
+        module: Data.List
+        signature: "Foldable t => (b -> a -> b) -> b -> t a -> b"
+        doc: "Strict left fold. Forces the accumulator to WHNF at every step, preventing space leaks on sums, counters, and Map/Set builders."
+        example: "foldl' (+) 0 [1..1000] == 500500"
+      - name: partition
+        module: Data.List
+        signature: "(a -> Bool) -> [a] -> ([a], [a])"
+        doc: "Splits a list into elements satisfying p and those not satisfying p in a single pass, preserving relative order."
+        example: "partition even [1,2,3,4] == ([2,4],[1,3])"
+      - name: group
+        module: Data.List
+        signature: "Eq a => [a] -> [[a]]"
+        doc: "Groups consecutive equal elements into non-empty sublists. Combine with sort for frequency counts, or use Map.fromListWith (+) directly."
+        example: "group \"aabbbca\" == [\"aa\",\"bbb\",\"c\",\"a\"]"
+      - name: groupBy
+        module: Data.List
+        signature: "(a -> a -> Bool) -> [a] -> [[a]]"
+        doc: "Groups adjacent elements using a custom equality relation. Always compares against the first element of the current group."
+        example: "groupBy (\\a b -> length a == length b) [\"a\",\"b\",\"cd\"] == [[\"a\",\"b\"],[\"cd\"]]"
+      - name: sortOn
+        module: Data.List
+        signature: "Ord b => (a -> b) -> [a] -> [a]"
+        doc: "Sorts by a projection key while caching the key once per element (Schwartzian transform). Prefer over sortBy (comparing f) when f is non-trivial."
+        example: "sortOn length [\"ccc\",\"a\",\"bb\"] == [\"a\",\"bb\",\"ccc\"]"
+      - name: sortBy
+        module: Data.List
+        signature: "(a -> a -> Ordering) -> [a] -> [a]"
+        doc: "Stable merge sort using a custom comparator (often built with Data.Ord.comparing and Semigroup <>)."
+        example: "sortBy (flip compare) [3,1,2] == [3,2,1]"
+      - name: nub
+        module: Data.List
+        signature: "Eq a => [a] -> [a]"
+        doc: "Removes duplicate elements in O(n^2) time! Exam trap: if Ord is available, use Set.toList . Set.fromList (or a Set seen-tracker) for O(n log n) to keep efficiency marks."
+        example: "nub [1,2,1,3] == [1,2,3]"
+      - name: intercalate
+        module: Data.List
+        signature: "[a] -> [[a]] -> [a]"
+        doc: "Inserts the separator list between elements of the outer list and concatenates (concat (intersperse sep xss))."
+        example: "intercalate \", \" [\"a\",\"b\",\"c\"] == \"a, b, c\""
+      - name: transpose
+        module: Data.List
+        signature: "[[a]] -> [[a]]"
+        doc: "Transposes rows and columns of a matrix (list of lists). Useful for grids, boards, and Sudoku-style puzzles."
+        example: "transpose [[1,2,3],[4,5,6]] == [[1,4],[2,5],[3,6]]"
+      - name: unfoldr
+        module: Data.List
+        signature: "(b -> Maybe (a, b)) -> b -> [a]"
+        doc: "Dual of foldr: builds a list from a seed state until the step function returns Nothing. Very clean for base conversion, chunking, or extracting from a heap."
+        example: "unfoldr (\\n -> if n == 0 then Nothing else Just (n, n - 1)) 3 == [3,2,1]"
+      - name: mapAccumL
+        module: Data.List
+        signature: "Traversable t => (s -> a -> (s, b)) -> s -> t a -> (s, t b)"
+        doc: "Threads an accumulator left-to-right while mapping each element, returning the final state and mapped structure. Lightweight alternative to State for single-pass threading."
+        example: "mapAccumL (\\s x -> (s + x, s + x)) 0 [1,2,3] == (6,[1,3,6])"
+      - name: lookup
+        module: Data.List
+        signature: "Eq a => a -> [(a, b)] -> Maybe b"
+        doc: "O(n) lookup in an association list. For repeated lookups, convert to Data.Map for O(log n)."
+        example: "lookup 'b' [('a',1),('b',2)] == Just 2"
+      - name: find
+        module: Data.List
+        signature: "Foldable t => (a -> Bool) -> t a -> Maybe a"
+        doc: "Returns the leftmost element matching the predicate wrapped in Just, or Nothing."
+        example: "find (>3) [1,2,4,5] == Just 4"
+      - name: inits
+        module: Data.List
+        signature: "[a] -> [[a]]"
+        doc: "All initial segments of a list, shortest first (starting with [])."
+        example: "inits \"ab\" == [\"\",\"a\",\"ab\"]"
+      - name: tails
+        module: Data.List
+        signature: "[a] -> [[a]]"
+        doc: "All final segments of a list, longest first (ending with [])."
+        example: "tails \"ab\" == [\"ab\",\"b\",\"\"]"
+      - name: delete
+        module: Data.List
+        signature: "Eq a => a -> [a] -> [a]"
+        doc: "Removes the first occurrence of x from a list in O(n)."
+        example: "delete 2 [1,2,3,2] == [1,3,2]"
+      - name: "\\\\"
+        module: Data.List
+        signature: "Eq a => [a] -> [a] -> [a]"
+        fixity: "infix 5"
+        doc: "List difference (multiset removal): deletes the first occurrence of each element of the second list from the first. O(n*m); use Set.difference for O(n log m) on sets."
+        example: "[1,2,2,3] \\\\ [2] == [1,2,3]"
+
+  - module: Data.Maybe
+    aliases: [Maybe]
+    summary: Extracting, filtering, and mapping over Maybe values without partial fromJust
+    entries:
+      - name: fromMaybe
+        module: Data.Maybe
+        signature: "a -> Maybe a -> a"
+        doc: "Unwraps Just x to x, or returns the supplied default when Nothing. Always prefer over partial fromJust."
+        example: "fromMaybe 0 (Just 4) == 4"
+      - name: mapMaybe
+        module: Data.Maybe
+        signature: "(a -> Maybe b) -> [a] -> [b]"
+        doc: "Maps a partial function over a list and keeps only the Just results in one pass. Cleaner and faster than catMaybes . map f."
+        example: "mapMaybe (\\x -> if even x then Just (x `div` 2) else Nothing) [1..4] == [1,2]"
+      - name: catMaybes
+        module: Data.Maybe
+        signature: "[Maybe a] -> [a]"
+        doc: "Extracts all values inside Just from a list, discarding Nothings."
+        example: "catMaybes [Just 1, Nothing, Just 3] == [1,3]"
+      - name: listToMaybe
+        module: Data.Maybe
+        signature: "[a] -> Maybe a"
+        doc: "Total head: returns Nothing on [] and Just x on (x:_)."
+        example: "listToMaybe [10,20] == Just 10"
+      - name: isJust
+        module: Data.Maybe
+        signature: "Maybe a -> Bool"
+        doc: "True iff the value is Just _. Avoid pairing isJust with fromJust; pattern-match instead."
+        example: "isJust (Just 1) == True"
+      - name: isNothing
+        module: Data.Maybe
+        signature: "Maybe a -> Bool"
+        doc: "True iff the value is Nothing."
+        example: "isNothing Nothing == True"
+
+  - module: Data.Either
+    aliases: [Either]
+    summary: Working with Left/Right tagged sums and error-carrying computations
+    entries:
+      - name: partitionEithers
+        module: Data.Either
+        signature: "[Either a b] -> ([a], [b])"
+        doc: "Separates a list of Eithers into ([Lefts], [Rights]) in one pass, preserving order."
+        example: "partitionEithers [Left \"e1\", Right 1, Right 2] == ([\"e1\"],[1,2])"
+      - name: lefts
+        module: Data.Either
+        signature: "[Either a b] -> [a]"
+        doc: "Extracts all Left values in order."
+        example: "lefts [Left 1, Right 'a', Left 2] == [1,2]"
+      - name: rights
+        module: Data.Either
+        signature: "[Either a b] -> [b]"
+        doc: "Extracts all Right values in order."
+        example: "rights [Left 1, Right 'a', Right 'b'] == \"ab\""
+      - name: fromRight
+        module: Data.Either
+        signature: "b -> Either a b -> b"
+        doc: "Returns the Right value or the fallback default if Left."
+        example: "fromRight 0 (Left \"err\") == 0"
+
+  - module: Data.Char
+    aliases: [Char]
+    summary: Character predicates, case conversion, and digit/ASCII helpers
+    entries:
+      - name: isDigit
+        module: Data.Char
+        signature: "Char -> Bool"
+        doc: "True for ASCII digits '0'..'9'. Essential for applicative parsers."
+        example: "isDigit '7' == True"
+      - name: isAlpha
+        module: Data.Char
+        signature: "Char -> Bool"
+        doc: "True for alphabetic Unicode characters."
+        example: "isAlpha 'k' == True"
+      - name: isAlphaNum
+        module: Data.Char
+        signature: "Char -> Bool"
+        doc: "True for alphabetic or numeric characters; standard identifier tail predicate."
+        example: "isAlphaNum '9' == True"
+      - name: isSpace
+        module: Data.Char
+        signature: "Char -> Bool"
+        doc: "True for whitespace characters (space, tab, newline, etc.)."
+        example: "isSpace '\\t' == True"
+      - name: digitToInt
+        module: Data.Char
+        signature: "Char -> Int"
+        doc: "Converts '0'..'9' and hex 'a'..'f'/'A'..'F' to 0..15. Partial on non-hex chars."
+        example: "digitToInt '9' == 9"
+      - name: toLower
+        module: Data.Char
+        signature: "Char -> Char"
+        doc: "Converts an uppercase character to lowercase."
+        example: "toLower 'H' == 'h'"
+      - name: ord
+        module: Data.Char
+        signature: "Char -> Int"
+        doc: "Returns the Unicode code point of a character."
+        example: "ord 'a' == 97"
+      - name: chr
+        module: Data.Char
+        signature: "Int -> Char"
+        doc: "Converts a Unicode code point to a Char."
+        example: "chr 97 == 'a'"
+
+  - module: Data.Map
+    aliases: [Map, M, Data.Map.Strict]
+    summary: Balanced BST maps (O(log n) lookup/insert/delete) — explicitly flagged for Jan Final
+    entries:
+      - name: empty
+        module: Data.Map
+        signature: "Map k a"
+        doc: "O(1) empty map."
+        example: "Map.empty :: Map String Int"
+      - name: singleton
+        module: Data.Map
+        signature: "k -> a -> Map k a"
+        doc: "O(1) map with a single key-value entry."
+        example: "Map.singleton \"k\" 1"
+      - name: fromList
+        module: Data.Map
+        signature: "Ord k => [(k, a)] -> Map k a"
+        doc: "O(n log n) builds a map from key-value pairs; later duplicate keys overwrite earlier ones."
+        example: "Map.fromList [('a',1),('b',2)]"
+      - name: fromListWith
+        module: Data.Map
+        signature: "Ord k => (a -> a -> a) -> [(k, a)] -> Map k a"
+        doc: "O(n log n) builds a map combining duplicate keys via f new old. Ideal for histograms and adjacency maps (note argument order: new value first, existing value second)."
+        example: "Map.fromListWith (+) [('a',1),('b',1),('a',1)] == Map.fromList [('a',2),('b',1)]"
+      - name: lookup
+        module: Data.Map
+        signature: "Ord k => k -> Map k a -> Maybe a"
+        doc: "O(log n) safe lookup returning Maybe a. Always prefer over partial (!)."
+        example: "Map.lookup 'a' (Map.singleton 'a' 42) == Just 42"
+      - name: findWithDefault
+        module: Data.Map
+        signature: "Ord k => a -> k -> Map k a -> a"
+        doc: "O(log n) lookup returning the default value when key is absent."
+        example: "Map.findWithDefault 0 'z' Map.empty == 0"
+      - name: member
+        module: Data.Map
+        signature: "Ord k => k -> Map k a -> Bool"
+        doc: "O(log n) membership test."
+        example: "Map.member 1 (Map.singleton 1 \"x\") == True"
+      - name: insert
+        module: Data.Map
+        signature: "Ord k => k -> a -> Map k a -> Map k a"
+        doc: "O(log n) inserts or replaces the value at key k."
+        example: "Map.insert 'a' 2 (Map.singleton 'a' 1)"
+      - name: insertWith
+        module: Data.Map
+        signature: "Ord k => (a -> a -> a) -> k -> a -> Map k a -> Map k a"
+        doc: "O(log n) inserts (k, new), or if k exists with old, stores (f new old). Watch argument order for non-commutative f like (:)."
+        example: "Map.insertWith (+) 'a' 3 (Map.singleton 'a' 2) == Map.singleton 'a' 5"
+      - name: adjust
+        module: Data.Map
+        signature: "Ord k => (a -> a) -> k -> Map k a -> Map k a"
+        doc: "O(log n) updates the value at key k if present; leaves the map unchanged if absent."
+        example: "Map.adjust (*10) 'a' (Map.singleton 'a' 2) == Map.singleton 'a' 20"
+      - name: alter
+        module: Data.Map
+        signature: "Ord k => (Maybe a -> Maybe a) -> k -> Map k a -> Map k a"
+        doc: "O(log n) insert, update, or delete at key k in a single tree traversal. Very clean for reference counts or deleting when a counter hits zero."
+        example: "Map.alter (Just . maybe 1 (+1)) 'a' Map.empty == Map.singleton 'a' 1"
+      - name: delete
+        module: Data.Map
+        signature: "Ord k => k -> Map k a -> Map k a"
+        doc: "O(log n) removes key k if present."
+        example: "Map.delete 'a' (Map.singleton 'a' 1) == Map.empty"
+      - name: unionWith
+        module: Data.Map
+        signature: "Ord k => (a -> a -> a) -> Map k a -> Map k a -> Map k a"
+        doc: "O(m log(n/m + 1)) merges two maps, combining colliding values with f leftVal rightVal."
+        example: "Map.unionWith (+) (Map.singleton 'a' 1) (Map.singleton 'a' 2) == Map.singleton 'a' 3"
+      - name: intersectionWith
+        module: Data.Map
+        signature: "Ord k => (a -> b -> c) -> Map k a -> Map k b -> Map k c"
+        doc: "Keeps only keys present in both maps, combining their values with f."
+        example: "Map.intersectionWith (,) (Map.singleton 1 'a') (Map.singleton 1 True)"
+      - name: mapWithKey
+        module: Data.Map
+        signature: "(k -> a -> b) -> Map k a -> Map k b"
+        doc: "O(n) maps a function with access to both key and value."
+        example: "Map.mapWithKey (\\k v -> show k ++ \":\" ++ v) (Map.singleton 1 \"x\")"
+      - name: foldrWithKey
+        module: Data.Map
+        signature: "(k -> a -> b -> b) -> b -> Map k a -> b"
+        doc: "O(n) right fold over keys and values in ascending key order."
+        example: "Map.foldrWithKey (\\k v acc -> (k,v):acc) [] (Map.fromList [(2,'b'),(1,'a')])"
+      - name: filter
+        module: Data.Map
+        signature: "(a -> Bool) -> Map k a -> Map k a"
+        doc: "O(n) keeps only entries whose values satisfy the predicate."
+        example: "Map.filter (>0) (Map.fromList [('a',-1),('b',2)]) == Map.singleton 'b' 2"
+      - name: keysSet
+        module: Data.Map
+        signature: "Map k a -> Set k"
+        doc: "O(n) extracts the keys of a Map directly as a Data.Set without re-sorting."
+        example: "Map.keysSet (Map.fromList [(1,'a'),(2,'b')]) == Set.fromList [1,2]"
+      - name: toList
+        module: Data.Map
+        signature: "Map k a -> [(k, a)]"
+        doc: "O(n) returns all key-value pairs in ascending key order."
+        example: "Map.toList (Map.fromList [(2,'b'),(1,'a')]) == [(1,'a'),(2,'b')]"
+
+  - module: Data.Set
+    aliases: [Set, S]
+    summary: Balanced BST sets (O(log n) insert/member/delete, fast set algebra)
+    entries:
+      - name: empty
+        module: Data.Set
+        signature: "Set a"
+        doc: "O(1) empty set."
+        example: "Set.empty :: Set Int"
+      - name: singleton
+        module: Data.Set
+        signature: "a -> Set a"
+        doc: "O(1) single-element set."
+        example: "Set.singleton 42"
+      - name: fromList
+        module: Data.Set
+        signature: "Ord a => [a] -> Set a"
+        doc: "O(n log n) constructs a set from a list, deduplicating automatically."
+        example: "Set.fromList [3,1,2,1] == Set.fromList [1,2,3]"
+      - name: toList
+        module: Data.Set
+        signature: "Set a -> [a]"
+        doc: "O(n) converts a set to an ascending sorted list."
+        example: "Set.toList (Set.fromList [3,1,2]) == [1,2,3]"
+      - name: member
+        module: Data.Set
+        signature: "Ord a => a -> Set a -> Bool"
+        doc: "O(log n) membership check. Use instead of list elem inside loops to avoid O(n^2)."
+        example: "Set.member 2 (Set.fromList [1,2,3]) == True"
+      - name: insert
+        module: Data.Set
+        signature: "Ord a => a -> Set a -> Set a"
+        doc: "O(log n) inserts an element into the set."
+        example: "Set.insert 4 (Set.fromList [1,2])"
+      - name: delete
+        module: Data.Set
+        signature: "Ord a => a -> Set a -> Set a"
+        doc: "O(log n) removes an element from the set."
+        example: "Set.delete 2 (Set.fromList [1,2,3]) == Set.fromList [1,3]"
+      - name: union
+        module: Data.Set
+        signature: "Ord a => Set a -> Set a -> Set a"
+        doc: "Set union. Also available via (<>) because Set has Semigroup/Monoid instances."
+        example: "Set.union (Set.fromList [1,2]) (Set.fromList [2,3]) == Set.fromList [1,2,3]"
+      - name: unions
+        module: Data.Set
+        signature: "(Foldable f, Ord a) => f (Set a) -> Set a"
+        doc: "Union of a foldable collection of sets."
+        example: "Set.unions [Set.singleton 1, Set.singleton 2] == Set.fromList [1,2]"
+      - name: intersection
+        module: Data.Set
+        signature: "Ord a => Set a -> Set a -> Set a"
+        doc: "Set intersection of two sets."
+        example: "Set.intersection (Set.fromList [1,2]) (Set.fromList [2,3]) == Set.singleton 2"
+      - name: difference
+        module: Data.Set
+        signature: "Ord a => Set a -> Set a -> Set a"
+        doc: "Elements in the first set that are not in the second. Also written Set.(\\\\)."
+        example: "Set.difference (Set.fromList [1,2,3]) (Set.fromList [2]) == Set.fromList [1,3]"
+      - name: isSubsetOf
+        module: Data.Set
+        signature: "Ord a => Set a -> Set a -> Bool"
+        doc: "True iff every element of the first set is in the second."
+        example: "Set.fromList [1,2] `Set.isSubsetOf` Set.fromList [1,2,3] == True"
+      - name: map
+        module: Data.Set
+        signature: "Ord b => (a -> b) -> Set a -> Set b"
+        doc: "O(n log n) maps a function over all elements of a set. Note Set is NOT a Functor because of the Ord b constraint."
+        example: "Set.map (*2) (Set.fromList [1,2,3]) == Set.fromList [2,4,6]"
+      - name: minView
+        module: Data.Set
+        signature: "Set a -> Maybe (a, Set a)"
+        doc: "O(log n) extracts the minimum element and the remaining set safely. Great for priority worklists."
+        example: "Set.minView (Set.fromList [3,1,2]) == Just (1, Set.fromList [2,3])"
+
+  - module: Control.Applicative
+    aliases: [Applicative]
+    summary: Functor/Applicative/Alternative operators used heavily in parsing and validation
+    entries:
+      - name: "<$>"
+        module: Control.Applicative
+        signature: "Functor f => (a -> b) -> f a -> f b"
+        fixity: "infixl 4"
+        doc: "Infix synonym for fmap. Starts every applicative chain: Constructor <$> p1 <*> p2."
+        example: "(+1) <$> Just 4 == Just 5"
+      - name: "<*>"
+        module: Control.Applicative
+        signature: "Applicative f => f (a -> b) -> f a -> f b"
+        fixity: "infixl 4"
+        doc: "Sequential application of a wrapped function to a wrapped argument."
+        example: "Just (+1) <*> Just 4 == Just 5"
+      - name: "<*"
+        module: Control.Applicative
+        signature: "Applicative f => f a -> f b -> f a"
+        fixity: "infixl 4"
+        doc: "Sequence two actions, discarding the result of the second. Ideal for trailing delimiters: expr <* char ')'."
+        example: "Just 1 <* Just 2 == Just 1"
+      - name: "*>"
+        module: Control.Applicative
+        signature: "Applicative f => f a -> f b -> f b"
+        fixity: "infixl 4"
+        doc: "Sequence two actions, discarding the result of the first. Ideal for leading prefixes: char '(' *> expr."
+        example: "Just 1 *> Just 2 == Just 2"
+      - name: "<$"
+        module: Control.Applicative
+        signature: "Functor f => a -> f b -> f a"
+        fixity: "infixl 4"
+        doc: "Replace all values inside the functor with a constant: True <$ string \"true\"."
+        example: "'x' <$ [1,2,3] == \"xxx\""
+      - name: liftA2
+        module: Control.Applicative
+        signature: "Applicative f => (a -> b -> c) -> f a -> f b -> f c"
+        doc: "Lifts a binary function to Applicative actions. Equivalent to f <$> x <*> y."
+        example: "liftA2 (+) (Just 2) (Just 3) == Just 5"
+      - name: "<|>"
+        module: Control.Applicative
+        signature: "Alternative f => f a -> f a -> f a"
+        fixity: "infixl 3"
+        doc: "Choice combinator for Alternative (Maybe picks first Just; [] concatenates; Parser tries alternatives)."
+        example: "Nothing <|> Just 5 == Just 5"
+      - name: many
+        module: Control.Applicative
+        signature: "Alternative f => f a -> f [a]"
+        doc: "Zero or more repetitions of an Alternative parser/action. Beware: passing a parser that succeeds on empty input diverges!"
+        example: "many (satisfy isDigit)"
+      - name: some
+        module: Control.Applicative
+        signature: "Alternative f => f a -> f [a]"
+        doc: "One or more repetitions of an Alternative parser/action."
+        example: "some (satisfy isDigit)"
+      - name: optional
+        module: Control.Applicative
+        signature: "Alternative f => f a -> f (Maybe a)"
+        doc: "Tries p; returns Just x on success or Nothing without failing."
+        example: "optional (char '-')"
+
+  - module: Control.Monad
+    aliases: [Monad]
+    summary: Monadic sequencing, filtering, Kleisli composition, and guards
+    entries:
+      - name: ">>="
+        module: Control.Monad
+        signature: "Monad m => m a -> (a -> m b) -> m b"
+        fixity: "infixl 1"
+        doc: "Monadic bind. Feeds the result of the first computation into a function producing the next computation. Desugaring target of do-notation."
+        example: "Just 3 >>= (\\x -> if x > 0 then Just (x * 2) else Nothing) == Just 6"
+      - name: ">=>"
+        module: Control.Monad
+        signature: "Monad m => (a -> m b) -> (b -> m c) -> a -> m c"
+        fixity: "infixr 1"
+        doc: "Left-to-right Kleisli composition of monadic functions."
+        example: "(safeTail >=> safeHead) [1,2] == Just 2"
+      - name: join
+        module: Control.Monad
+        signature: "Monad m => m (m a) -> m a"
+        doc: "Flattens one layer of a nested monad (x >>= id). For lists this is concat."
+        example: "join (Just (Just 3)) == Just 3"
+      - name: guard
+        module: Control.Monad
+        signature: "Alternative f => Bool -> f ()"
+        doc: "Succeeds with pure () when True, fails with empty when False. Clean filtering inside Maybe or list do-blocks."
+        example: "do { x <- [1..5]; guard (even x); return x } == [2,4]"
+      - name: foldM
+        module: Control.Monad
+        signature: "(Foldable t, Monad m) => (b -> a -> m b) -> b -> t a -> m b"
+        doc: "Monadic left fold — short-circuits immediately on Nothing/Left, or threads State across a sequence."
+        example: "foldM (\\acc x -> if x == 0 then Nothing else Just (acc + 10 `div` x)) 0 [2,5] == Just 7"
+      - name: filterM
+        module: Control.Monad
+        signature: "Applicative m => (a -> m Bool) -> [a] -> m [a]"
+        doc: "Filters a list with an effectful predicate. Classic powerset trick: filterM (const [True, False]) xs."
+        example: "filterM (const [True, False]) [1,2] == [[1,2],[1],[2],[]]"
+      - name: replicateM
+        module: Control.Monad
+        signature: "Applicative m => Int -> m a -> m [a]"
+        doc: "Runs an action n times and collects the results in a list."
+        example: "replicateM 2 [0,1] == [[0,0],[0,1],[1,0],[1,1]]"
+      - name: when
+        module: Control.Monad
+        signature: "Applicative f => Bool -> f () -> f ()"
+        doc: "Runs the action when the condition holds, otherwise pure ()."
+        example: "when True (putStrLn \"ok\")"
+      - name: sequence
+        module: Control.Monad
+        signature: "(Traversable t, Monad m) => t (m a) -> m (t a)"
+        doc: "Evaluates each action left-to-right and collects the results. On [Maybe a] -> Maybe [a], fails if any element is Nothing."
+        example: "sequence [Just 1, Just 2] == Just [1,2]"
+      - name: mapM
+        module: Control.Monad
+        signature: "(Traversable t, Monad m) => (a -> m b) -> t a -> m (t b)"
+        doc: "Maps an effectful function over a Traversable and sequences the results (generalised by traverse)."
+        example: "mapM (\\x -> if x > 0 then Just (x*2) else Nothing) [1,2] == Just [2,4]"
+
+  - module: Data.Foldable
+    aliases: [Foldable]
+    summary: Structure-polymorphic folds, toList, foldMap, and Traversable helpers
+    entries:
+      - name: foldMap
+        module: Data.Foldable
+        signature: "(Foldable t, Monoid m) => (a -> m) -> t a -> m"
+        doc: "Maps every element of a Foldable container into a Monoid and combines them with (<>). Minimal complete definition of Foldable (alongside foldr)."
+        example: "foldMap (\\x -> [x]) (Just 5) == [5]"
+      - name: toList
+        module: Data.Foldable
+        signature: "Foldable t => t a -> [a]"
+        doc: "Converts any Foldable container (Tree, Maybe, Set, Map values, etc.) into a list in fold order."
+        example: "toList (Just 9) == [9]"
+      - name: asum
+        module: Data.Foldable
+        signature: "(Foldable t, Alternative f) => t (f a) -> f a"
+        doc: "Folds a container of Alternative actions with (<|>), returning the first success (or empty)."
+        example: "asum [Nothing, Just 2, Just 3] == Just 2"
+      - name: traverse_
+        module: Data.Foldable
+        signature: "(Foldable t, Applicative f) => (a -> f b) -> t a -> f ()"
+        doc: "Maps an Applicative action over a Foldable, discarding results. Useful for IO printing or validation checks."
+        example: "traverse_ print [1,2,3]"
+      - name: concat
+        module: Data.Foldable
+        signature: "Foldable t => t [a] -> [a]"
+        doc: "Flattens a Foldable container of lists into one list."
+        example: "concat [[1,2],[3]] == [1,2,3]"
+      - name: maximumBy
+        module: Data.Foldable
+        signature: "Foldable t => (a -> a -> Ordering) -> t a -> a"
+        doc: "Returns the largest element according to a custom comparator. Partial on empty structures!"
+        example: "maximumBy (comparing length) [\"a\",\"ccc\",\"bb\"] == \"ccc\""

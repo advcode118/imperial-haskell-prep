@@ -1,0 +1,53 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+
+const ROUTES = [
+  { name: 'Home', hash: '#/' },
+  { name: 'GHCi', hash: '#/ghci' },
+  { name: 'Technique', hash: '#/technique' },
+  { name: 'Drills', hash: '#/drills' },
+  { name: 'Write Drill', hash: '#/drills/trees-adts/trees-rose-foldable' },
+  { name: 'Exams', hash: '#/exams' },
+  { name: 'Paper 1', hash: '#/exams/paper-1' },
+];
+
+for (const theme of ['light', 'dark'] as const) {
+  test.describe(`axe a11y (${theme} mode)`, () => {
+    for (const route of ROUTES) {
+      test(`${route.name} has no serious or critical axe violations`, async ({ page }) => {
+        await page.addInitScript((t) => {
+          localStorage.setItem('ihp:theme', t);
+          document.documentElement.dataset.theme = t;
+        }, theme);
+
+        await page.goto(route.hash);
+        await page.waitForSelector('#main-content');
+
+        const results = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze();
+
+        const severe = results.violations.filter(
+          (v) => v.impact === 'serious' || v.impact === 'critical',
+        );
+
+        expect(
+          severe,
+          `Violations on ${route.name} (${theme}):\n${JSON.stringify(
+            severe.map((v) => ({
+              id: v.id,
+              impact: v.impact,
+              help: v.help,
+              nodes: v.nodes.map((n) => ({
+                target: n.target,
+                failureSummary: n.failureSummary,
+              })),
+            })),
+            null,
+            2,
+          )}`,
+        ).toEqual([]);
+      });
+    }
+  });
+}

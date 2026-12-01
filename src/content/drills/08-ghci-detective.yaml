@@ -1,0 +1,61 @@
+drills:
+  - id: ghci-find-map-alter
+    topic: ghci-detective
+    title: "Find the Right `Data.Map` Function from Its Type"
+    kind: mc
+    difficulty: exam
+    examSignal: Closed-book Lexis workflow (:browse Data.Map → :doc)
+    prompt: |
+      In the closed-book exam you need a single `Data.Map` function that looks up a key `k`,
+      decrements its `Int` count if `> 1`, and **deletes** the key from the map if the count
+      was `1` (or leaves the map untouched if absent) — in one O(log n) traversal.
+
+      You run `:browse Data.Map`. Which signature matches this exact capability?
+    codeSnippet: |
+      -- Excerpt from :browse Data.Map
+      adjust     :: Ord k => (a -> a) -> k -> Map k a -> Map k a
+      alter      :: Ord k => (Maybe a -> Maybe a) -> k -> Map k a -> Map k a
+      insertWith :: Ord k => (a -> a -> a) -> k -> a -> Map k a -> Map k a
+      updateWithKey -- ...
+    choices:
+      - "adjust :: Ord k => (a -> a) -> k -> Map k a -> Map k a"
+      - "alter :: Ord k => (Maybe a -> Maybe a) -> k -> Map k a -> Map k a"
+      - "insertWith :: Ord k => (a -> a -> a) -> k -> a -> Map k a -> Map k a"
+      - "findWithDefault :: Ord k => a -> k -> Map k a -> a"
+    correctIndex: 1
+    hints:
+      - "Can `adjust` delete an existing key? Look at its return type `a -> a` (not `Maybe a`)."
+      - "Returning `Nothing` from `Maybe a -> Maybe a` inside `Map.alter` removes the key in a single lookup."
+    explanation: >-
+      `Map.alter :: Ord k => (Maybe a -> Maybe a) -> k -> Map k a -> Map k a` handles insert,
+      update, and delete in one traversal: `Map.alter (\\mv -> case mv of Just n | n > 1 -> Just (n - 1); _ -> Nothing) k m`.
+      Tip: try `:doc Data.Map.alter` in our GHCi workbench right now.
+
+  - id: ghci-kind-and-signature-detective
+    topic: ghci-detective
+    title: "Deduce Both Module Function & `:k Either`"
+    kind: predict
+    difficulty: core
+    examSignal: Reading `:browse` signatures and `:k` kinds under exam pressure
+    prompt: |
+      In GHCi (GHC 9.8.4), you run:
+      1. `:k Either`
+      2. `:browse Data.Maybe` looking for `(a -> Maybe b) -> [a] -> [b]`
+
+      Which pair of answers is exact?
+    codeSnippet: |
+      ghci> :k Either
+      ghci> :browse Data.Maybe   -- searching for (a -> Maybe b) -> [a] -> [b]
+    choices:
+      - "`Either :: * -> *` and `catMaybes`"
+      - "`Either :: * -> * -> *` and `mapMaybe`"
+      - "`Either :: * -> * -> *` and `fromMaybe`"
+      - "`Either :: *` and `listToMaybe`"
+    correctIndex: 1
+    hints:
+      - "`Either` takes TWO type arguments (`Either e a`) before yielding a concrete type (`*`)."
+      - "`catMaybes :: [Maybe a] -> [a]`; `mapMaybe :: (a -> Maybe b) -> [a] -> [b]`."
+    explanation: >-
+      `Either` has kind `* -> * -> *` (which is why `instance Functor (Either e)` partially
+      applies `Either` to one type argument, giving kind `* -> *`). And `Data.Maybe.mapMaybe`
+      has signature `(a -> Maybe b) -> [a] -> [b]`.

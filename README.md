@@ -9,4 +9,37 @@ Live site: <https://advcode118.github.io/imperial-haskell-prep/>
 This is an unofficial study aid. It practises the same skills the exam rewards; it
 does not contain the unpublished exam specification or solutions to assessed lab work.
 
-See `docs/` for source notes and architecture.
+## What's in it
+
+- **GHCi workbench** (`#/ghci`) — module editor plus an interactive REPL backed by
+  the public Haskell Playground (GHC 9.8.4), with `:t`, `:k`, `:browse`, `:doc`,
+  `:info`, session bindings, and closed-book stdlib docs.
+- **Drills** (`#/drills`) — exam-critical topics (trees, `Data.Map`/`Data.Set`,
+  folds, Functors/Applicatives/Monads, applicative parsing, typeclasses, efficiency
+  and compilation safety, GHCi detective work).
+- **Timed papers** (`#/exams`) — original 3-hour Lexis-style long questions.
+- **Exam technique** (`#/technique`) — staff rules from Ed Discussion (compilation
+  safety, efficiency marks, Lexis workflow).
+
+Progress is stored in the browser's `localStorage` only. There are no accounts.
+
+## Run locally
+
+Needs Node 22 or later.
+
+```bash
+npm install
+npm run dev        # http://localhost:5173/imperial-haskell-prep/
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Typecheck, content schema, production build, Playwright + axe |
+| `npm run test:e2e` | Playwright only (against `dist/` via `vite preview`; playground is mocked) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run check:content` | Schema and inventory checks |
+| `npm run check:haskell` | Real GHC verification of programs (Phase 2) |
+| `npm run build` / `npm run preview` | Production build into `dist/` |
+
+The site is a static Vite + React + TypeScript build using hash routing, deployed
+to GitHub Pages by `.github/workflows/deploy.yml` on every push to `main`.

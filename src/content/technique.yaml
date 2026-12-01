@@ -1,0 +1,216 @@
+title: Exam Technique & Lexis Survival Guide
+lead: >-
+  Every concrete staff rule from COMP40009 Scientia and Ed Discussion, distilled for sitting a
+  3-hour closed-book Lexis programming test. Rules tagged SPEC are hard marking/submission
+  constraints; rules tagged ADVICE are high-yield techniques from Jamie Willis and module staff.
+
+examMeta:
+  - label: Date & Time
+    value: Wednesday 6 January 2027, 13:00 GMT (3 hours)
+  - label: Environment
+    value: Lexis lab-machine mode, closed-book, no Hoogle, GHCi / cabal repl available
+  - label: Specification
+    value: Unpublished until the exam starts; plain paper available on request (bring a pen)
+  - label: Submission Rule
+    value: Your test file is replaced by the original on submission — extra tests carry 0 marks unless stated
+
+sections:
+  - id: compilation-safety
+    title: 1. Compilation Safety (Non-Negotiable)
+    intro: >-
+      Compilation penalties in COMP40009 are extremely harsh. A single syntax or type error
+      anywhere in your submission can break the entire automated marking suite.
+    rules:
+      - id: never-submit-broken
+        tag: spec
+        title: Never submit non-compiling code — stub with `undefined` and block-comment attempts
+        summary: >-
+          If a function does not compile when time is running out, NEVER leave broken code live
+          and NEVER delete the function definition or its type signature (deleting it causes the
+          marking test file to fail to compile). Keep the required top-level signature, set the
+          body to `= undefined`, and put your unfinished attempt inside `{- ... -}` block comments.
+          Staff confirm that commented-out code IS eligible for partial marks.
+        compare:
+          badLabel: "Disastrous — breaks test suite or loses compilation marks"
+          badCode: |
+            -- Deleted `mergeForest` entirely, OR left a type error live:
+            mergeForest :: Ord a => Forest a -> Forest a -> Forest a
+            mergeForest f1 f2 = f1 + f2
+          goodLabel: "Safe — compiles cleanly and keeps partial-credit attempt"
+          goodCode: |
+            mergeForest :: Ord a => Forest a -> Forest a -> Forest a
+            mergeForest = undefined
+            {- Attempt in progress:
+            mergeForest [] h2 = h2
+            mergeForest h1 [] = h1
+            mergeForest (t1:ts1) (t2:ts2)
+              | rank t1 < rank t2 = t1 : mergeForest ts1 (t2:ts2)
+              ...
+            -}
+      - id: test-file-replaced
+        tag: spec
+        title: The test file is replaced on submission
+        summary: >-
+          When you submit on LabTS/Lexis, the grading harness replaces the provided test file with
+          the original clean copy. Write extra quick checks in GHCi or temporarily in the test
+          file while working, but do not rely on helper definitions placed inside the test module,
+          and do not expect marks for extra tests unless the spec explicitly asks for them.
+
+  - id: ghci-closed-book
+    title: 2. GHCi as Your Closed-Book Documentation (No Hoogle)
+    intro: >-
+      You have no internet and no Hoogle in Lexis, and several VSCode extensions are disabled.
+      GHCi / `cabal repl` is your complete, authoritative library reference.
+    rules:
+      - id: browse-doc-info-workflow
+        tag: advice
+        title: "The 3-step lookup workflow: reason type → `:browse` → `:doc` / `:info` → `:t`"
+        summary: >-
+          When you cannot remember a standard library function name or argument order, deduce the
+          type signature you want first, then browse the likely module and verify exact semantics
+          with `:doc` or `:info`.
+        code: |
+          ghci> :browse Data.Map
+          ghci> :doc Data.Map.insertWith
+          ghci> :info Data.Set.minView
+          ghci> :t Data.List.mapAccumL
+          ghci> :! clear
+        bullets:
+          - "Know the high-value modules to browse: Prelude, Data.List, Data.Maybe, Data.Either, Data.Char, Data.Map, Data.Set, Control.Applicative, Control.Monad, Data.Foldable."
+          - "`:doc <fn>` prints Haddock documentation and examples directly in GHCi."
+          - "`:info <fn>` (`:i`) shows type, defining module, operator fixity/precedence, and typeclass instances."
+          - "`:type <expr>` (`:t`) checks both stdlib functions and your own helpers — use it whenever GHC complains about polymorphic types."
+          - "`:! clear` (or any shell command after `:!`) clears clutter without leaving your REPL session."
+
+  - id: efficiency-and-style
+    title: 3. Efficiency Marks, Readability & Simplicity
+    intro: >-
+      Staff are explicit about how code quality and efficiency are graded. Do not waste exam time
+      micro-optimising pipelines; focus on the two concrete things that actually lose efficiency
+      marks, and keep functions short.
+    rules:
+      - id: two-efficiency-cases
+        tag: spec
+        title: Efficiency marks are only lost in 2 specific cases
+        summary: >-
+          You only lose efficiency marks for: (a) strictly worse asymptotic complexity than the
+          optimal approach (e.g. O(n^2) `nub` instead of O(n log n) `Data.Set`, or exponential
+          re-recursion instead of linear), or (b) repeated computation not factored into a `where`
+          or `let` binding.
+        compare:
+          badLabel: "Recomputes (xs ++ ys) twice — loses efficiency mark"
+          badCode: |
+            combinedPalindrome :: Eq a => [a] -> [a] -> Bool
+            combinedPalindrome xs ys =
+              xs ++ ys == reverse (xs ++ ys)
+          goodLabel: "Shared in a where binding — computed once"
+          goodCode: |
+            combinedPalindrome :: Eq a => [a] -> [a] -> Bool
+            combinedPalindrome xs ys = combined == reverse combined
+              where
+                combined = xs ++ ys
+        bullets:
+          - "Watch for O(n^2) traps: `Data.List.nub` (use `Data.Set` when `Ord` is available), repeated `xs ++ [x]` in left recursion (build with `(:)` and reverse once, or use `foldr`), and repeated `lookup` in an association list (build a `Data.Map`)."
+          - "Watch for repeated recursive calls on identical subtrees in `if`/`case` branches: bind `let l = solve left` once."
+      - id: priority-order
+        tag: advice
+        title: "Design priority: maintainability → readability → efficiency"
+        summary: >-
+          Function composition (`f . g`) is for readability and maintainability — GHC already
+          fuses standard list pipelines. Never obfuscate working code into unreadable point-free
+          golf just hoping for speed.
+      - id: ten-line-rule
+        tag: advice
+        title: The 10-line simplicity rule & deleting spec comments
+        summary: >-
+          If a single function grows past ~10 lines, pause: you are almost certainly re-implementing
+          a standard fold, `mapMaybe`, `partition`, `iterate`, or `Map.alter` by hand. Break large
+          parts into small named helpers and test each helper in GHCi as you go.
+        bullets:
+          - "Copy specification bullet points into your file as `--` comments while implementing so you don't miss an edge case."
+          - "DELETE those copied spec comments before final submission so your file reads cleanly."
+
+  - id: lexis-workflow
+    title: 4. Lexis 3-Hour Workflow & Environment Gotchas
+    intro: >-
+      A 3-hour closed-book test rewards calm pacing and defensive version control.
+    rules:
+      - id: read-and-paper-trace
+        tag: advice
+        title: Read the entire spec first, then trace on paper
+        summary: >-
+          Spend the first 10 minutes reading every part of the spec before typing code. Earlier
+          parts almost always feed directly into later parts, and tracing one small example on
+          paper prevents designing the wrong helper signature. Plain paper is provided on request
+          — bring your own pen.
+      - id: local-git-checkpoints
+        tag: advice
+        title: Run `git init` locally for zero-risk checkpoints
+        summary: >-
+          Initialise a local git repository in your exam working directory right at the start.
+          Commit every time a part compiles and passes tests so you can `git diff` or `git checkout`
+          instantly if a refactor goes sideways in hour three.
+        code: |
+          git init
+          git add . && git commit -m "skeleton"
+          # after Part 1 passes:
+          git commit -am "part 1 green"
+      - id: stub-and-move-on
+        tag: advice
+        title: If stuck on a part, stub `= undefined`, move on, and return
+        summary: >-
+          Later parts are often independent or only assume the type of an earlier function. Stub
+          the blocking function with `= undefined`, harvest marks from the remaining parts, and
+          come back with fresh eyes.
+      - id: uk-keyboard-pipe
+        tag: advice
+        title: "Watch out for UK keyboard layout (`|` pipe key)"
+        summary: >-
+          Lab machines default to UK keyboards where `|` sits next to left Shift rather than above
+          Enter — painful when writing Haskell guards and sum types. If you normally type on US
+          layout, `setxkbmap us` in a terminal switches layouts immediately (check if permitted in
+          your session).
+
+  - id: jan-final-signals
+    title: 5. High-Yield Syllabus Warnings for January 2027
+    intro: >-
+      Jamie Willis (exam author, new style) highlighted specific areas on Ed (#46, #58) where old
+      Tony Field past papers do not reflect the current January Final syllabus.
+    rules:
+      - id: map-and-set-warning
+        tag: spec
+        title: "`Data.Map` and `Data.Set` — explicitly flagged: \"Don't be caught out\""
+        summary: >-
+          NONE of the older Tony Field past papers used `Data.Map` or `Data.Set`. They started
+          appearing in 2024/25 and appeared again in 2025/26. Know qualified imports
+          (`import qualified Data.Map as Map`, `import qualified Data.Set as Set`) and the core
+          combinators cold: `fromListWith`, `insertWith`, `adjust`, `alter`, `unionWith`,
+          `findWithDefault`, `foldrWithKey`, `keysSet`, `minView`, `union`/`intersection`/`difference`.
+      - id: fam-warning
+        tag: spec
+        title: Functors, Applicatives & Monads — not on interim, MAY appear on the Final
+        summary: >-
+          Because they were omitted from the November interim test, Functors, Applicatives, and
+          Monads (Notes10–13) are prime January Final material (and appeared on the 2024/25 final).
+          Be comfortable writing `Functor`, `Applicative`, and `Monad` instances, using `do`
+          notation over `Maybe`/`Either`/`[]`/`State`, checking Functor/Monad laws, and building
+          applicative parsers (`<$>`, `<*>`, `<*`, `*>`, `<|>`, `many`, `some`).
+      - id: trees-and-binomial-heaps
+        tag: advice
+        title: Trees always appear — Jamie specifically recommends Binomial Heaps as practice
+        summary: >-
+          \"All good Haskell tests will end up including trees in some form.\" Expect custom
+          recursive ADTs (binary trees, rose trees, forests, ASTs, tries) with structural
+          invariants, folds, and `Foldable` instances. Paper 1 in this workbench practises an
+          original Binomial / Priority Forest engine inspired by those exact skills.
+      - id: staff-stdlib-shortlist
+        tag: advice
+        title: Staff-highlighted stdlib functions to keep at your fingertips
+        summary: >-
+          High-leverage combinators repeatedly cited across lectures and Ed posts:
+        bullets:
+          - "`iterate` — infinite state streams for simulations and fixed points"
+          - "`concatMap` — flat-mapping cleanly without `concat . map`"
+          - "Record syntax — named field selectors and concise record update `st { field = newVal }`"
+          - "Folds (`foldr`, `foldl'`, `foldMap`) and `Foldable` instances"
+          - "`Data.List` (`partition`, `group`, `sortOn`, `unfoldr`, `mapAccumL`, `transpose`), `Data.Maybe` (`fromMaybe`, `mapMaybe`), `Data.Map`, `Data.Set`"

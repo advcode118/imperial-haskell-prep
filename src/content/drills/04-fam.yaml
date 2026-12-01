@@ -1,0 +1,106 @@
+drills:
+  - id: fam-result-monad
+    topic: fam
+    title: "`Functor`, `Applicative`, and `Monad` for `Result e`"
+    kind: write
+    difficulty: exam
+    examSignal: Custom FAM instances + do-notation (not on interim, prime Jan Final)
+    prompt: |
+      Given `data Result e a = Err e | Ok a`:
+      1. Implement lawful `Functor`, `Applicative`, and `Monad` instances for `Result e` (short-circuiting on the first `Err`).
+      2. Implement `safeDivChain :: Int -> [Int] -> Result String Int` that sequentially divides the starting integer by each divisor in the list using `div`, returning `Err "div by zero"` on the first `0`.
+    starterCode: |
+      module ResultMonad where
+
+      import Control.Monad (foldM)
+
+      data Result e a = Err e | Ok a
+        deriving (Eq, Show)
+
+      instance Functor (Result e) where
+        fmap = undefined
+
+      instance Applicative (Result e) where
+        pure  = undefined
+        (<*>) = undefined
+
+      instance Monad (Result e) where
+        (>>=) = undefined
+
+      safeDivChain :: Int -> [Int] -> Result String Int
+      safeDivChain = undefined
+    solutionCode: |
+      module ResultMonad where
+
+      import Control.Monad (foldM)
+
+      data Result e a = Err e | Ok a
+        deriving (Eq, Show)
+
+      instance Functor (Result e) where
+        fmap _ (Err e) = Err e
+        fmap f (Ok x)  = Ok (f x)
+
+      instance Applicative (Result e) where
+        pure = Ok
+        Err e <*> _      = Err e
+        Ok f  <*> r      = fmap f r
+
+      instance Monad (Result e) where
+        Err e >>= _ = Err e
+        Ok x  >>= f = f x
+
+      safeDivChain :: Int -> [Int] -> Result String Int
+      safeDivChain = foldM step
+        where
+          step _ 0 = Err "div by zero"
+          step a d = Ok (a `div` d)
+    ghciSample: "safeDivChain 100 [2, 5, 2]"
+    hints:
+      - "Remember `Functor (Result e)` fixes the error type `e` and maps only over `Ok a`."
+      - "`foldM` from `Control.Monad` makes `safeDivChain` a 3-line function!"
+    tests:
+      - name: "Functor maps Ok and preserves Err"
+        expr: "(fmap (+1) (Ok 4 :: Result String Int), fmap (+1) (Err \"x\" :: Result String Int))"
+        expected: "(Ok 5, Err \"x\")"
+      - name: "Applicative combines Ok values and short-circuits first Err"
+        expr: "((+) <$> Ok 3 <*> Ok 4 :: Result String Int, (+) <$> Err \"a\" <*> Err \"b\" :: Result String Int)"
+        expected: "(Ok 7, Err \"a\")"
+      - name: "safeDivChain succeeds across divisors"
+        expr: "safeDivChain 100 [2, 5, 2]"
+        expected: "Ok 5"
+      - name: "safeDivChain stops at zero"
+        expr: "safeDivChain 100 [2, 0, 5]"
+        expected: "Err \"div by zero\""
+    explanation: >-
+      When defining a `Monad` instance in GHC 9.8+, you must provide `Functor` and `Applicative`
+      superclass instances first. Using `Ok f <*> r = fmap f r` avoids duplicating the `Err` case,
+      and `foldM` expresses short-circuiting sequential folds cleanly.
+
+  - id: fam-functor-law-violation
+    topic: fam
+    title: Spotting a Broken Functor Law
+    kind: mc
+    difficulty: exam
+    examSignal: Functor / Monad laws directly from Notes10-12
+    prompt: |
+      Consider this candidate `Functor` instance for a tagged pair:
+      Which Functor law does it break?
+    codeSnippet: |
+      data Counted a = Counted Int a deriving (Eq, Show)
+
+      instance Functor Counted where
+        fmap f (Counted n x) = Counted (n + 1) (f x)
+    choices:
+      - "It satisfies both Functor laws"
+      - "It breaks only the identity law `fmap id == id`"
+      - "It breaks only the composition law `fmap (f . g) == fmap f . fmap g`"
+      - "It breaks BOTH identity (`fmap id == id`) AND composition (`fmap (f . g) == fmap f . fmap g`)"
+    correctIndex: 3
+    hints:
+      - "Test `fmap id (Counted 0 'a')` — does the counter stay 0?"
+      - "Compare `fmap (f . g) (Counted 0 x)` (adds 1) with `(fmap f . fmap g) (Counted 0 x)` (adds 2)."
+    explanation: >-
+      `fmap id (Counted 0 'a') == Counted 1 'a' /= Counted 0 'a'` violates identity, AND
+      `fmap (f . g)` increments `n` once whereas `fmap f . fmap g` increments `n` twice,
+      violating composition. A lawful `Functor` must preserve structure verbatim.

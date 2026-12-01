@@ -1,0 +1,40 @@
+papers:
+  - id: paper-2
+    number: 2
+    title: "Constraint Grid Solver & Propagation"
+    subtitle: "Data.Map / Data.Set Constraint Propagation, Backtracking in Maybe/[], and Transpose"
+    status: coming-soon
+    durationMinutes: 180
+    totalMarks: 100
+    topics:
+      - Data.Map & Data.Set
+      - Monadic Backtracking (Maybe / [])
+      - Matrix & Grid Pipelines
+    overview: >-
+      Planned for Phase 2: an original constraint-satisfaction grid engine inspired by the
+      Map/Set + backtracking skills tested in recent January finals.
+    rulesSummary: []
+    skeletonCode: ""
+    solutionCode: ""
+    techniqueNotes: []
+    parts: []
+
+  - id: paper-3
+    number: 3
+    title: "Expression Language Parser & Monadic Evaluator"
+    subtitle: "Applicative Parsing (Notes13), State/Either Evaluation, and AST Transformations"
+    status: coming-soon
+    durationMinutes: 180
+    totalMarks: 100
+    topics:
+      - Applicative Parsing & Combinators
+      - Functors, Applicatives & Monads
+      - AST Folding & Efficiency
+    overview: >-
+      Planned for Phase 2: a full parser + typed evaluator pipeline exercising Notes10–13
+      combinators and State/Either error handling.
+    rulesSummary: []
+    skeletonCode: ""
+    solutionCode: ""
+    techniqueNotes: []
+    parts: []

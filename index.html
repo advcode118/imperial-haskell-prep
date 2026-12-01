@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Unofficial revision workbench for Imperial College London COMP40009 Haskell Final Test (Wed 6 Jan 2027, 13:00 GMT): GHCi, drills, timed papers, and Lexis exam technique."
+    />
+    <title>COMP40009 Haskell Final Prep — Imperial</title>
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem('ihp:theme');
+          if (saved === 'light' || saved === 'dark') {
+            document.documentElement.dataset.theme = saved;
+          }
+        } catch {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

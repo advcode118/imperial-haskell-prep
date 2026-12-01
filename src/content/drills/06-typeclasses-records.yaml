@@ -1,0 +1,119 @@
+drills:
+  - id: types-stats-monoid
+    topic: typeclasses-records
+    title: Record Syntax & `Semigroup`/`Monoid` for `Stats`
+    kind: write
+    difficulty: core
+    examSignal: Record fields + Monoid + Foldable foldMap in one clean pattern
+    prompt: |
+      Complete `Semigroup Stats`, `Monoid Stats`, `singletonStats :: Int -> Stats`, and
+      `computeStats :: Foldable t => t Int -> Stats` using `foldMap`.
+      `sMin` and `sMax` are `Nothing` for an empty `Stats` and `Just m` otherwise.
+    starterCode: |
+      module StatsMonoid where
+
+      import Data.Foldable (foldMap)
+
+      data Stats = Stats
+        { sCount :: Int
+        , sSum   :: Int
+        , sMin   :: Maybe Int
+        , sMax   :: Maybe Int
+        } deriving (Eq, Show)
+
+      instance Semigroup Stats where
+        (<>) = undefined
+
+      instance Monoid Stats where
+        mempty = undefined
+
+      singletonStats :: Int -> Stats
+      singletonStats = undefined
+
+      computeStats :: Foldable t => t Int -> Stats
+      computeStats = undefined
+    solutionCode: |
+      module StatsMonoid where
+
+      import Data.Foldable (foldMap)
+
+      data Stats = Stats
+        { sCount :: Int
+        , sSum   :: Int
+        , sMin   :: Maybe Int
+        , sMax   :: Maybe Int
+        } deriving (Eq, Show)
+
+      combineMaybe :: (a -> a -> a) -> Maybe a -> Maybe a -> Maybe a
+      combineMaybe _ Nothing  y        = y
+      combineMaybe _ x        Nothing  = x
+      combineMaybe f (Just a) (Just b) = Just (f a b)
+
+      instance Semigroup Stats where
+        a <> b = Stats
+          { sCount = sCount a + sCount b
+          , sSum   = sSum a + sSum b
+          , sMin   = combineMaybe min (sMin a) (sMin b)
+          , sMax   = combineMaybe max (sMax a) (sMax b)
+          }
+
+      instance Monoid Stats where
+        mempty = Stats { sCount = 0, sSum = 0, sMin = Nothing, sMax = Nothing }
+
+      singletonStats :: Int -> Stats
+      singletonStats x = Stats { sCount = 1, sSum = x, sMin = Just x, sMax = Just x }
+
+      computeStats :: Foldable t => t Int -> Stats
+      computeStats = foldMap singletonStats
+    ghciSample: "computeStats [4, 1, 9, 2]"
+    hints:
+      - "Helper `combineMaybe :: (a -> a -> a) -> Maybe a -> Maybe a -> Maybe a` handles `sMin` and `sMax` cleanly."
+      - "Once `Monoid Stats` is defined, `computeStats = foldMap singletonStats` works on lists, Trees, Sets, and Maps in a single pass!"
+    tests:
+      - name: "Empty list yields mempty"
+        expr: "computeStats ([] :: [Int])"
+        expected: "Stats 0 0 Nothing Nothing"
+      - name: "Single element stats"
+        expr: "computeStats [7 :: Int]"
+        expected: "Stats 1 7 (Just 7) (Just 7)"
+      - name: "Multiple values including negatives"
+        expr: "computeStats [4, -2, 9, 1 :: Int]"
+        expected: "Stats 4 12 (Just (-2)) (Just 9)"
+      - name: "Monoid identity law holds (QuickCheck)"
+        kind: quickcheck
+        expr: "\\xs -> let s = computeStats (xs :: [Int]) in (mempty <> s == s) && (s <> mempty == s)"
+    explanation: >-
+      Combining record syntax with `Semigroup`/`Monoid` and `foldMap` lets you compute multiple
+      statistics in a single traversal of any `Foldable` structure without partial `minimum`/`maximum`.
+
+  - id: types-ord-eq-consistency
+    topic: typeclasses-records
+    title: Custom `Ord` vs Derived `Eq` Bug in `Data.Set`
+    kind: mc
+    difficulty: exam
+    examSignal: Subtle typeclass invariant when storing records in Map/Set
+    prompt: |
+      A student models prioritised tasks so higher-urgency tasks sort first:
+      ```haskell
+      data Task = Task { taskPrio :: Int, taskName :: String }
+        deriving (Eq, Show)
+
+      instance Ord Task where
+        compare a b = compare (taskPrio a) (taskPrio b)
+      ```
+      What goes wrong when inserting `Task 1 "a"` and `Task 1 "b"` into a `Data.Set Task`?
+    codeSnippet: |
+      Set.fromList [Task 1 "a", Task 1 "b"]
+    choices:
+      - "Nothing — Data.Set stores both tasks in insertion order"
+      - "Compile error: Task must also derive Ord"
+      - "Data.Set treats them as equal (since compare returns EQ) and silently drops one of them!"
+      - "Runtime exception from Data.Set.fromList"
+    correctIndex: 2
+    hints:
+      - "`Data.Set` and `Data.Map` use `compare` (returning `EQ`), NOT `(==)`, to decide key equality."
+      - "Whenever `compare a b == EQ`, `a == b` must also hold."
+    explanation: >-
+      `Data.Set` relies solely on `Ord`'s `compare`: because `compare (Task 1 "a") (Task 1 "b") == EQ`,
+      the set deduplicates them into a 1-element set! Always include a tie-breaker in `compare`:
+      `compare (taskPrio a) (taskPrio b) <> compare (taskName a) (taskName b)`.

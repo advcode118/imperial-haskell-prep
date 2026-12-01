@@ -1,0 +1,148 @@
+drills:
+  - id: trees-rose-foldable
+    topic: trees-adts
+    title: RoseTree Foldable & Depth-Weighted Sum
+    kind: write
+    difficulty: exam
+    examSignal: Custom recursive ADT + Foldable + structural recursion
+    prompt: |
+      Given `data Rose a = Rose a [Rose a]`:
+      1. Write the `Foldable Rose` instance using `foldMap` in **pre-order** (root first, then children left-to-right).
+      2. Implement `weightedSum :: Rose Int -> Int` which sums every node value multiplied by its depth (the root is at depth `1`, its direct children at depth `2`, and so on).
+    starterCode: |
+      module TreesFoldable where
+
+      import Data.Foldable (toList)
+
+      data Rose a = Rose a [Rose a]
+        deriving (Eq, Show)
+
+      instance Foldable Rose where
+        foldMap = undefined
+
+      weightedSum :: Rose Int -> Int
+      weightedSum = undefined
+    solutionCode: |
+      module TreesFoldable where
+
+      import Data.Foldable (toList)
+
+      data Rose a = Rose a [Rose a]
+        deriving (Eq, Show)
+
+      instance Foldable Rose where
+        foldMap f (Rose x cs) = f x <> foldMap (foldMap f) cs
+
+      weightedSum :: Rose Int -> Int
+      weightedSum = go 1
+        where
+          go d (Rose x cs) = d * x + sum (map (go (d + 1)) cs)
+    ghciSample: "toList (Rose 1 [Rose 2 [Rose 4 []], Rose 3 []])"
+    hints:
+      - "For `Foldable Rose`, combine `f x` with `foldMap (foldMap f) cs` using `(<>)`."
+      - "For `weightedSum`, introduce a small local helper `go depth tree` in a `where` clause."
+    tests:
+      - name: "toList visits in pre-order"
+        expr: "toList (Rose 1 [Rose 2 [Rose 4 [], Rose 5 []], Rose 3 []])"
+        expected: "[1,2,4,5,3]"
+      - name: "Foldable sum works via foldMap"
+        expr: "sum (Rose 10 [Rose 20 [], Rose 30 []])"
+        expected: "60"
+      - name: "weightedSum on single node"
+        expr: "weightedSum (Rose 7 [])"
+        expected: "7"
+      - name: "weightedSum on 3-level tree"
+        expr: "weightedSum (Rose 1 [Rose 2 [Rose 4 []], Rose 3 []])"
+        expected: "23"
+    explanation: >-
+      Defining `foldMap` gives you `toList`, `sum`, `length`, `elem`, and `foldr` for free.
+      Passing depth explicitly in a local `go` helper keeps `weightedSum` to 3 lines and O(n) time.
+    techniqueNote: "Keep tree traversals under 10 lines; never flatten and re-traverse when a single structural pass works."
+
+  - id: trees-bst-valid
+    topic: trees-adts
+    title: Strictly Valid BST Check (O(n) Bounds Pass)
+    kind: write
+    difficulty: exam
+    examSignal: Tree invariant checking without quadratic subtree scans
+    prompt: |
+      Implement `isValidBST :: Ord a => BST a -> Bool` for `data BST a = Empty | Node (BST a) a (BST a)`.
+      A tree is a valid strict BST iff every value in the left subtree is strictly `<` the node's key and every value in the right subtree is strictly `>` the node's key.
+
+      Avoid recomputing min/max on subtrees (which is O(n^2) on skewed trees): thread optional `(Maybe a, Maybe a)` bounds in a single O(n) pass.
+    starterCode: |
+      module BstValid where
+
+      data BST a = Empty | Node (BST a) a (BST a)
+        deriving (Eq, Show)
+
+      isValidBST :: Ord a => BST a -> Bool
+      isValidBST = undefined
+    solutionCode: |
+      module BstValid where
+
+      data BST a = Empty | Node (BST a) a (BST a)
+        deriving (Eq, Show)
+
+      isValidBST :: Ord a => BST a -> Bool
+      isValidBST = go Nothing Nothing
+        where
+          go _ _ Empty = True
+          go lo hi (Node l x r) =
+            maybe True (< x) lo
+              && maybe True (x <) hi
+              && go lo (Just x) l
+              && go (Just x) hi r
+    ghciSample: "isValidBST (Node (Node Empty 1 (Node Empty 6 Empty)) 5 Empty)"
+    hints:
+      - "Checking only immediate children fails on `Node (Node Empty 1 (Node Empty 6 Empty)) 5 Empty` because 6 > 5."
+      - "Thread `lo :: Maybe a` and `hi :: Maybe a`; when descending left, tighten `hi` to `Just x`."
+    tests:
+      - name: "Empty tree is valid"
+        expr: "isValidBST (Empty :: BST Int)"
+        expected: "True"
+      - name: "Valid balanced BST"
+        expr: "isValidBST (Node (Node Empty 2 Empty) 5 (Node Empty 8 Empty))"
+        expected: "True"
+      - name: "Deep violation caught (6 inside left subtree of 5)"
+        expr: "isValidBST (Node (Node Empty 1 (Node Empty 6 Empty)) 5 Empty)"
+        expected: "False"
+      - name: "Duplicate key rejected (strict BST)"
+        expr: "isValidBST (Node (Node Empty 5 Empty) 5 Empty)"
+        expected: "False"
+    explanation: >-
+      Threading `(lo, hi)` bounds checks every node in O(1) work, giving O(n) total time and
+      catching deep ancestor-descendant violations that naive child comparisons miss.
+    techniqueNote: "Staff explicitly penalise O(n^2) tree checks when an O(n) bounds pass is 6 lines."
+
+  - id: trees-predict-fold
+    topic: trees-adts
+    title: Predict Tree Fold Traversal Order
+    kind: predict
+    difficulty: core
+    examSignal: Reasoning about catamorphisms without running code
+    prompt: "What does `expr` evaluate to?"
+    codeSnippet: |
+      data Tree a = Leaf a | Fork (Tree a) (Tree a)
+
+      foldTree :: (a -> b) -> (b -> b -> b) -> Tree a -> b
+      foldTree lf fk (Leaf x)   = lf x
+      foldTree lf fk (Fork l r) = fk (foldTree lf fk l) (foldTree lf fk r)
+
+      t :: Tree Char
+      t = Fork (Fork (Leaf 'a') (Leaf 'b')) (Leaf 'c')
+
+      expr :: String
+      expr = foldTree (:[]) (flip (++)) t
+    choices:
+      - "\"abc\""
+      - "\"cba\""
+      - "\"cab\""
+      - "\"bac\""
+    correctIndex: 1
+    hints:
+      - "`flip (++) x y` computes `y ++ x`, reversing the order at every `Fork`."
+      - "Evaluate the inner `Fork (Leaf 'a') (Leaf 'b')` first: `\"b\" ++ \"a\" = \"ba\"`."
+    explanation: >-
+      The inner fork produces `flip (++) "a" "b" == "ba"`. The outer fork then computes
+      `flip (++) "ba" "c" == "c" ++ "ba" == "cba"`.

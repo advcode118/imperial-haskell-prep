@@ -1,0 +1,73 @@
+drills:
+  - id: hof-fixed-point-iterate
+    topic: hof-folds
+    title: Fixed-Point Finder via `iterate`
+    kind: write
+    difficulty: core
+    examSignal: Staff-highlighted `iterate` + `zipWith` / adjacent-pair pattern
+    prompt: |
+      Implement `fixedPoint :: Eq a => (a -> a) -> a -> a` which repeatedly applies `f` starting
+      from `x` until two consecutive values are equal (`x_k == x_{k+1}`), and returns that fixed
+      point. Use `iterate` cleanly instead of manual recursion.
+    starterCode: |
+      module FixedPoint where
+
+      fixedPoint :: Eq a => (a -> a) -> a -> a
+      fixedPoint = undefined
+    solutionCode: |
+      module FixedPoint where
+
+      fixedPoint :: Eq a => (a -> a) -> a -> a
+      fixedPoint f x = fst . head . dropWhile (uncurry (/=)) $ zip xs (tail xs)
+        where
+          xs = iterate f x
+    ghciSample: "fixedPoint (\\n -> if n <= 1 then 1 else n `div` 2) 100"
+    hints:
+      - "Bind `xs = iterate f x` in a `where` clause so the stream is shared, not recomputed."
+      - "Pair adjacent elements with `zip xs (tail xs)` and drop pairs while `uncurry (/=)` holds."
+    tests:
+      - name: "Converges by halving to 1"
+        expr: "fixedPoint (\\n -> if n <= 1 then 1 else n `div` 2) (100 :: Int)"
+        expected: "1"
+      - name: "Already at fixed point returns immediately"
+        expr: "fixedPoint id (42 :: Int)"
+        expected: "42"
+      - name: "Clamping step converges to bound"
+        expr: "fixedPoint (\\n -> min 5 (n + 2)) (0 :: Int)"
+        expected: "5"
+    explanation: >-
+      `zip xs (tail xs)` over `xs = iterate f x` is the idiomatic Haskell pattern for adjacent
+      stream comparisons. Note that binding `xs` in `where` avoids recomputing `iterate f x`
+      twice — directly honouring the efficiency rule!
+    techniqueNote: "Never write `zip (iterate f x) (tail (iterate f x))` — factor `xs = iterate f x` into `where`."
+
+  - id: hof-foldr-vs-foldl-infinite
+    topic: hof-folds
+    title: "`foldr` vs `foldl'` on Infinite Lists"
+    kind: predict
+    difficulty: exam
+    examSignal: Laziness, short-circuiting, and fold selection
+    prompt: |
+      Consider these two expressions on an infinite list:
+      - Expression A: `foldr (&&) True (False : repeat True)`
+      - Expression B: `foldl' (&&) True (False : repeat True)`
+
+      Which statement is true in GHC 9.8.4?
+    codeSnippet: |
+      import Data.List (foldl')
+
+      exprA = foldr  (&&) True (False : repeat True)
+      exprB = foldl' (&&) True (False : repeat True)
+    choices:
+      - "Both evaluate to False in O(1)"
+      - "exprA evaluates to False; exprB diverges (non-terminating)"
+      - "exprA diverges; exprB evaluates to False"
+      - "Both diverge because the list is infinite"
+    correctIndex: 1
+    hints:
+      - "`(&&)` is non-strict in its second argument: `False && _ = False`."
+      - "`foldl'` must traverse to the end of the list before returning its final accumulator."
+    explanation: >-
+      `foldr (&&) True (False : rest)` expands immediately to `False && foldr (&&) True rest`,
+      which short-circuits to `False` without inspecting `rest`. By contrast, `foldl'` (and
+      `foldl`) can never return until it reaches `[]`, so it diverges on any infinite list.

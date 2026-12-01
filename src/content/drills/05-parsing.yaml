@@ -1,0 +1,159 @@
+drills:
+  - id: parsing-kv-applicative
+    topic: parsing
+    title: Applicative Key-Value Parser (`<$>`, `<*>`, `<*`, `*>`)
+    kind: write
+    difficulty: exam
+    examSignal: Notes13 Applicative Parsing combinators without do-notation
+    prompt: |
+      Using the minimal `Parser` type provided below (already equipped with `Functor`,
+      `Applicative`, `Alternative`, `satisfy`, `char`, and `spaces`):
+      1. Implement `ident :: Parser String` matching one or more alphabetic characters (`isAlpha`).
+      2. Implement `nat :: Parser Int` matching one or more digits (`isDigit`) and converting via `read`.
+      3. Implement `kvPair :: Parser (String, Int)` parsing `<ident> = <nat>` with optional spaces around `=`.
+      4. Implement `kvList :: Parser [(String, Int)]` parsing zero or more `kvPair` items separated by `';'` (with optional surrounding spaces).
+    starterCode: |
+      module KvParser where
+
+      import Control.Applicative
+      import Data.Char (isAlpha, isDigit, isSpace)
+
+      newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+      instance Functor Parser where
+        fmap f (Parser p) = Parser (\s -> (\(a, r) -> (f a, r)) <$> p s)
+
+      instance Applicative Parser where
+        pure x = Parser (\s -> Just (x, s))
+        Parser pf <*> Parser pa = Parser $ \s -> do
+          (f, s1) <- pf s
+          (a, s2) <- pa s1
+          Just (f a, s2)
+
+      instance Alternative Parser where
+        empty = Parser (const Nothing)
+        Parser p1 <|> Parser p2 = Parser (\s -> p1 s <|> p2 s)
+
+      satisfy :: (Char -> Bool) -> Parser Char
+      satisfy predC = Parser $ \s -> case s of
+        (c : cs) | predC c -> Just (c, cs)
+        _                  -> Nothing
+
+      char :: Char -> Parser Char
+      char c = satisfy (== c)
+
+      spaces :: Parser String
+      spaces = many (satisfy isSpace)
+
+      token :: Parser a -> Parser a
+      token p = spaces *> p <* spaces
+
+      ident :: Parser String
+      ident = undefined
+
+      nat :: Parser Int
+      nat = undefined
+
+      kvPair :: Parser (String, Int)
+      kvPair = undefined
+
+      kvList :: Parser [(String, Int)]
+      kvList = undefined
+    solutionCode: |
+      module KvParser where
+
+      import Control.Applicative
+      import Data.Char (isAlpha, isDigit, isSpace)
+
+      newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+      instance Functor Parser where
+        fmap f (Parser p) = Parser (\s -> (\(a, r) -> (f a, r)) <$> p s)
+
+      instance Applicative Parser where
+        pure x = Parser (\s -> Just (x, s))
+        Parser pf <*> Parser pa = Parser $ \s -> do
+          (f, s1) <- pf s
+          (a, s2) <- pa s1
+          Just (f a, s2)
+
+      instance Alternative Parser where
+        empty = Parser (const Nothing)
+        Parser p1 <|> Parser p2 = Parser (\s -> p1 s <|> p2 s)
+
+      satisfy :: (Char -> Bool) -> Parser Char
+      satisfy predC = Parser $ \s -> case s of
+        (c : cs) | predC c -> Just (c, cs)
+        _                  -> Nothing
+
+      char :: Char -> Parser Char
+      char c = satisfy (== c)
+
+      spaces :: Parser String
+      spaces = many (satisfy isSpace)
+
+      token :: Parser a -> Parser a
+      token p = spaces *> p <* spaces
+
+      ident :: Parser String
+      ident = some (satisfy isAlpha)
+
+      nat :: Parser Int
+      nat = read <$> some (satisfy isDigit)
+
+      kvPair :: Parser (String, Int)
+      kvPair = (,) <$> token ident <* token (char '=') <*> token nat
+
+      kvList :: Parser [(String, Int)]
+      kvList = ((:) <$> kvPair <*> many (token (char ';') *> kvPair)) <|> pure []
+    ghciSample: "runParser kvList \"a = 1; b=20 ; c = 3\""
+    hints:
+      - "`some (satisfy isAlpha)` parses 1+ letters; `read <$> some (satisfy isDigit)` parses an `Int`."
+      - "Use `token` around `ident`, `char '='`, and `nat` so optional whitespace is handled uniformly."
+      - "`sepBy p sep` is `((:) <$> p <*> many (sep *> p)) <|> pure []`."
+    tests:
+      - name: "kvPair parses with spaces around ="
+        expr: "runParser kvPair \"foo = 42\""
+        expected: "Just ((\"foo\", 42), \"\")"
+      - name: "kvList parses empty string"
+        expr: "runParser kvList \"\""
+        expected: "Just ([], \"\")"
+      - name: "kvList parses semicolon-separated entries"
+        expr: "runParser kvList \"a = 1; b=20 ; c = 3\""
+        expected: "Just ([(\"a\",1),(\"b\",20),(\"c\",3)], \"\")"
+      - name: "kvPair fails on missing value"
+        expr: "runParser kvPair \"foo =\""
+        expected: "Nothing"
+    explanation: >-
+      Applicative combinators (`<$>`, `<*>`, `<*`, `*>`, `<|>`, `many`, `some`) keep each
+      grammar production to a single readable line that mirrors the BNF grammar directly.
+
+  - id: parsing-many-nullable
+    topic: parsing
+    title: Why `many (pure 'a')` Diverges
+    kind: predict
+    difficulty: exam
+    examSignal: Classic Alternative parser infinite-loop bug
+    prompt: |
+      Given the standard `Alternative` definition:
+      ```haskell
+      many v = some v <|> pure []
+      some v = (:) <$> v <*> many v
+      ```
+      What happens when you evaluate `runParser (many (optional (char 'a'))) "b"` on a backtracking `Parser`?
+    codeSnippet: |
+      -- optional p = (Just <$> p) <|> pure Nothing
+      runParser (many (optional (char 'a'))) "b"
+    choices:
+      - "Returns Just ([], \"b\")"
+      - "Returns Just ([Nothing], \"b\")"
+      - "Returns Nothing"
+      - "Diverges (infinite loop / stack overflow) because optional succeeds without consuming input"
+    correctIndex: 3
+    hints:
+      - "Check whether `optional (char 'a')` succeeds on `\"b\"` — and how many characters it consumes."
+      - "Since `optional (char 'a')` succeeds with `(Nothing, \"b\")`, `many` invokes itself on the exact same `\"b\"` forever."
+    explanation: >-
+      Never pass a nullable parser (one that can succeed without consuming input, such as
+      `optional p`, `many p`, or `pure x`) into `many` or `some`. It succeeds repeatedly on the
+      unchanged input string and loops forever.

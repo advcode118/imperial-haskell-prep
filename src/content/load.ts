@@ -10,7 +10,7 @@ import {
 import rawTechnique from './technique.yaml';
 import rawPaper1 from './exams/paper1.yaml';
 import rawPaper2 from './exams/paper2.yaml';
-import rawComingSoon from './exams/coming-soon.yaml';
+import rawPaper3 from './exams/paper3.yaml';
 
 import rawD1 from './drills/01-trees-adts.yaml';
 import rawD2 from './drills/02-map-set.yaml';
@@ -23,10 +23,6 @@ import rawD8 from './drills/08-ghci-detective.yaml';
 
 interface DrillFile {
   drills: unknown[];
-}
-
-interface ComingSoonFile {
-  papers: unknown[];
 }
 
 function loadDrillFiles(files: Array<{ name: string; raw: unknown }>): Drill[] {
@@ -62,14 +58,10 @@ export const ALL_DRILLS: Drill[] = loadDrillFiles([
   { name: '08-ghci-detective.yaml', raw: rawD8 },
 ]);
 
-const comingSoonList = ((rawComingSoon as ComingSoonFile)?.papers ?? []).map((p, idx) =>
-  validateExamPaper(p, `coming-soon.yaml#${idx}`),
-);
-
 export const ALL_EXAMS: ExamPaper[] = [
   validateExamPaper(rawPaper1, 'paper1.yaml'),
   validateExamPaper(rawPaper2, 'paper2.yaml'),
-  ...comingSoonList,
+  validateExamPaper(rawPaper3, 'paper3.yaml'),
 ];
 
 export function getDrillById(id: string): Drill | undefined {

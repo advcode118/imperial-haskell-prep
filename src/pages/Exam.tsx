@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { Link, useParams } from 'react-router-dom';
 import { HaskellEditor } from '../components/Editor';
 import { GhciRepl } from '../components/Repl';
+import { Inline, RichText } from '../components/RichText';
 import { SuiteRunOutput } from '../components/RunOutput';
 import { ExamTimer } from '../components/Timer';
 import { ALL_EXAMS, getExamById } from '../content/load';
@@ -15,65 +16,76 @@ import {
   subscribeStore,
 } from '../lib/store';
 
+function moduleFileName(code: string): string {
+  const m = /^module\s+([\w.]+)/m.exec(code);
+  return `${(m?.[1] ?? 'Main').replace(/\./g, '/')}.hs`;
+}
+
 export function ExamsIndexPage() {
   const store = useSyncExternalStore(subscribeStore, getStoreSnapshot);
 
   return (
     <div className="reading-page reading-page--wide">
-      <div className="prose" style={{ maxWidth: 'var(--measure)' }}>
-        <span className="badge badge--haskell" style={{ marginBottom: '0.75rem' }}>
-          3-Hour Lexis Simulation
-        </span>
-        <h1>Timed Exam Papers</h1>
+      <header className="page-intro">
+        <p className="eyebrow">3-hour Lexis simulation</p>
+        <h1 className="page-title">Timed Exam Papers</h1>
         <p className="lead">
-          Full multi-part original papers modelled on the COMP40009 January Final structure.
-          Keep every required signature compiling at all times; stub unfinished parts with{' '}
-          <code>= undefined</code>.
+          Original multi-part papers in the shape of the COMP40009 January final. Read every part
+          before you start, keep each required signature compiling, and stub what you have not
+          finished with <code>= undefined</code>.
         </p>
-      </div>
+      </header>
 
-      <div className="card-grid">
+      <ol className="paper-list">
         {ALL_EXAMS.map((paper) => {
           const prog = store.exams[paper.id];
-          const passedCount = prog?.passedParts.length ?? 0;
-          const isReady = paper.status === 'ready';
+          const passed = new Set(prog?.passedParts ?? []);
+          const marksPassed = paper.parts
+            .filter((p) => passed.has(p.id))
+            .reduce((acc, p) => acc + p.marks, 0);
           return (
-            <div key={paper.id} className="card">
-              <div className="card-header">
-                <h2 className="card-title">
-                  Paper {paper.number}: {paper.title}
-                </h2>
-                <span className={`badge ${isReady ? 'badge--good' : ''}`}>
-                  {isReady ? `${paper.totalMarks} marks · ${paper.durationMinutes / 60}h` : 'Coming in Phase 2'}
-                </span>
+            <li key={paper.id} className="paper-row">
+              <div className="paper-num" aria-hidden="true">
+                {paper.number}
               </div>
-              <p className="card-desc">{paper.subtitle}</p>
-              <p className="card-desc">{paper.overview}</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.25rem' }}>
-                {paper.topics.map((t) => (
-                  <span key={t} className="badge">
-                    {t}
-                  </span>
-                ))}
-              </div>
-              <div className="card-meta">
-                <span>
-                  {isReady
-                    ? `${passedCount}/${paper.parts.length} parts passed`
-                    : 'Planned for Phase 2'}
-                </span>
-                {isReady ? (
-                  <Link to={`/exams/${paper.id}`} className="btn btn-primary btn-sm">
-                    {prog?.draftCode ? 'Resume paper' : 'Open workbench'}
+              <div className="paper-body">
+                <h2 className="paper-title">
+                  <Link to={`/exams/${paper.id}`}>
+                    <span className="sr-only">Paper {paper.number}: </span>
+                    {paper.title}
                   </Link>
-                ) : (
-                  <span className="badge">Soon</span>
-                )}
+                </h2>
+                <p className="paper-subtitle">{paper.subtitle}</p>
+                <p className="paper-overview">
+                  <Inline text={paper.overview} />
+                </p>
+                <ul className="paper-parts" aria-label={`Paper ${paper.number} parts`}>
+                  {paper.parts.map((part) => (
+                    <li key={part.id}>
+                      <span className="paper-part-mark">
+                        {passed.has(part.id) ? '✓' : '○'}
+                        <span className="sr-only">{passed.has(part.id) ? ' passed' : ' not passed'}</span>
+                      </span>
+                      <span><Inline text={part.title} /></span>
+                      <span className="paper-part-weight">{part.marks}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            </div>
+              <div className="paper-side">
+                <div className="paper-stat">
+                  <span className="paper-stat-num">{marksPassed}</span>
+                  <span className="paper-stat-label">/ {paper.totalMarks} marks passed</span>
+                </div>
+                <div className="paper-stat-label">{paper.durationMinutes / 60} hours · {paper.parts.length} parts</div>
+                <Link to={`/exams/${paper.id}`} className="btn btn-primary btn-sm">
+                  {prog?.draftCode ? 'Resume paper' : 'Open workbench'}
+                </Link>
+              </div>
+            </li>
           );
         })}
-      </div>
+      </ol>
     </div>
   );
 }
@@ -86,10 +98,8 @@ export function ExamWorkbenchPage() {
     return (
       <div className="reading-page">
         <div className="prose">
-          <h1>Exam paper not available yet</h1>
-          <p className="lead">
-            Paper 1 is ready now; Papers 2 and 3 are scheduled for Phase 2.
-          </p>
+          <h1>No such exam paper</h1>
+          <p className="lead">There are {ALL_EXAMS.length} papers; pick one from the list.</p>
           <Link to="/exams" className="btn btn-primary">
             Back to Timed Exams
           </Link>
@@ -365,7 +375,8 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
                   onClick={() => setActivePartIdx(idx)}
                 >
                   {passed ? '✓ ' : ''}
-                  {p.label} ({p.marks}m)
+                  {p.label}
+                  <span className="tab-sub">{p.marks} marks</span>
                 </button>
               );
             })}
@@ -383,13 +394,13 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
               )}
             </div>
 
-            <h2 style={{ marginTop: '0.4rem' }}>{activePart.title}</h2>
-            <p>{activePart.spec}</p>
+            <h2 style={{ marginTop: '0.4rem' }}><Inline text={activePart.title} /></h2>
+            <RichText text={activePart.spec} />
 
             <h3>Requirements</h3>
             <ul>
               {activePart.requirements.map((req, i) => (
-                <li key={i}>{req}</li>
+                <li key={i}><Inline text={req} /></li>
               ))}
             </ul>
 
@@ -407,7 +418,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
             {activePart.hints.map((hint, idx) => (
               <details key={idx} className="disclosure">
                 <summary>Progressive hint {idx + 1}</summary>
-                <div className="disclosure-body">{hint}</div>
+                <div className="disclosure-body"><Inline text={hint} /></div>
               </details>
             ))}
 
@@ -416,7 +427,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
               <div className="disclosure-body">
                 <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
                   {paper.rulesSummary.map((r, i) => (
-                    <li key={i}>{r}</li>
+                    <li key={i}><Inline text={r} /></li>
                   ))}
                 </ul>
               </div>
@@ -454,7 +465,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
                   <h3>Technique notes</h3>
                   <ul>
                     {paper.techniqueNotes.map((note, i) => (
-                      <li key={i}>{note}</li>
+                      <li key={i}><Inline text={note} /></li>
                     ))}
                   </ul>
                 </div>
@@ -469,7 +480,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
         >
           <div className="pane-header">
             <div className="pane-title">
-              <span>PriorityForest.hs</span>
+              <span>{moduleFileName(paper.skeletonCode)}</span>
               <span className="badge">Auto-saved</span>
             </div>
             <div className="pane-actions">

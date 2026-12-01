@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { HaskellEditor } from '../components/Editor';
 import { GhciRepl } from '../components/Repl';
+import { Inline, RichText } from '../components/RichText';
 import { SuiteRunOutput } from '../components/RunOutput';
 import { ALL_DRILLS, getDrillById, getDrillsByTopic } from '../content/load';
 import {
@@ -61,6 +62,16 @@ export function DrillsIndexPage() {
       return true;
     });
   }, [baseList, difficulty, kindFilter, statusFilter, store.drills]);
+
+  const groups = useMemo(
+    () =>
+      TOPICS.map((t) => ({
+        id: t.id,
+        title: t.title,
+        drills: filtered.filter((d) => d.topic === t.id),
+      })).filter((g) => g.drills.length > 0),
+    [filtered],
+  );
 
   const handleRandomExamDrill = () => {
     const pool = filtered.length > 0 ? filtered : ALL_DRILLS;
@@ -167,30 +178,45 @@ export function DrillsIndexPage() {
         </span>
       </div>
 
-      <div className="drill-list">
-        {filtered.map((d) => {
-          const st = store.drills[d.id]?.status ?? 'unseen';
-          const topicMeta = getTopicMeta(d.topic);
-          return (
-            <Link
-              key={d.id}
-              to={`/drills/${d.topic}/${d.id}`}
-              className="drill-row"
-            >
-              <div className="drill-row-main">
-                <span className="drill-row-title">{d.title}</span>
-                <span className="drill-row-sub">
-                  {topicMeta?.shortTitle ?? d.topic} · {d.examSignal}
-                </span>
-              </div>
-              <div className="drill-row-badges">
-                <span className="badge badge--haskell">{d.kind}</span>
-                <span className="badge">{d.difficulty}</span>
-                <StatusBadge status={st} />
-              </div>
-            </Link>
-          );
-        })}
+      {groups.map((group) => (
+        <section key={group.id} className="drill-group" aria-labelledby={`group-${group.id}`}>
+          {groups.length > 1 && (
+            <h2 id={`group-${group.id}`} className="drill-group-title">
+              <Link to={`/drills/${group.id}`}>{group.title}</Link>
+              <span className="drill-group-count">
+                {group.drills.length}
+                <span className="sr-only"> drills</span>
+              </span>
+            </h2>
+          )}
+          <div className="drill-list">
+            {group.drills.map((d) => {
+              const st = store.drills[d.id]?.status ?? 'unseen';
+              const topicMeta = getTopicMeta(d.topic);
+              return (
+                <Link
+                  key={d.id}
+                  to={`/drills/${d.topic}/${d.id}`}
+                  className="drill-row"
+                >
+                  <div className="drill-row-main">
+                    <span className="drill-row-title"><Inline text={d.title} /></span>
+                    <span className="drill-row-sub">
+                      {topicMeta?.shortTitle ?? d.topic} · <Inline text={d.examSignal} />
+                    </span>
+                  </div>
+                  <div className="drill-row-badges">
+                    <span className="badge badge--haskell">{d.kind}</span>
+                    <span className="badge">{d.difficulty}</span>
+                    <StatusBadge status={st} />
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+      <div>
         {filtered.length === 0 && (
           <div className="callout">
             <div className="callout-title">No drills match these filters</div>
@@ -419,17 +445,17 @@ function WriteDrillWorkbench({
         </div>
 
         <div className="pane-body prose">
-          <h1 style={{ fontSize: 'var(--t-xl)', marginBottom: '0.35rem' }}>{drill.title}</h1>
+          <h1 style={{ fontSize: 'var(--t-xl)', marginBottom: '0.35rem' }}><Inline text={drill.title} /></h1>
           <p className="card-desc" style={{ marginBottom: '1rem' }}>
-            Exam signal: {drill.examSignal}
+            Exam signal: <Inline text={drill.examSignal} />
           </p>
 
-          <div style={{ whiteSpace: 'pre-line', marginBottom: '1.25rem' }}>{drill.prompt}</div>
+          <RichText text={drill.prompt} className="drill-prompt" />
 
           {drill.hints.map((hint, idx) => (
             <details key={idx} className="disclosure">
               <summary>Hint {idx + 1}</summary>
-              <div className="disclosure-body">{hint}</div>
+              <div className="disclosure-body"><Inline text={hint} /></div>
             </details>
           ))}
 
@@ -443,11 +469,11 @@ function WriteDrillWorkbench({
               <pre tabIndex={0}>
                 <code>{drill.solutionCode.trimEnd()}</code>
               </pre>
-              <p>{drill.explanation}</p>
+              <RichText text={drill.explanation} />
               {drill.techniqueNote && (
                 <div className="callout callout--good">
                   <div className="callout-title">Exam technique</div>
-                  <p style={{ margin: 0 }}>{drill.techniqueNote}</p>
+                  <p style={{ margin: 0 }}><Inline text={drill.techniqueNote} /></p>
                 </div>
               )}
             </div>
@@ -621,12 +647,12 @@ function ChoiceDrillView({
       </div>
 
       <article className="prose">
-        <h1 style={{ fontSize: 'var(--t-xl)', marginBottom: '0.3rem' }}>{drill.title}</h1>
+        <h1 style={{ fontSize: 'var(--t-xl)', marginBottom: '0.3rem' }}><Inline text={drill.title} /></h1>
         <p className="card-desc" style={{ marginBottom: '1.25rem' }}>
-          Exam signal: {drill.examSignal}
+          Exam signal: <Inline text={drill.examSignal} />
         </p>
 
-        <div style={{ whiteSpace: 'pre-line', marginBottom: '1rem' }}>{drill.prompt}</div>
+        <RichText text={drill.prompt} className="drill-prompt" />
 
         {drill.codeSnippet && (
           <pre tabIndex={0}>
@@ -657,7 +683,7 @@ function ChoiceDrillView({
                 }}
               >
                 <span className="choice-key">{letter}.</span>
-                <span>{choice}</span>
+                <span><Inline text={choice} /></span>
               </button>
             );
           })}
@@ -687,14 +713,14 @@ function ChoiceDrillView({
             <div className="callout-title">
               {isCorrect ? '✓ Correct' : '✕ Not quite'}
             </div>
-            <p style={{ margin: 0 }}>{drill.explanation}</p>
+            <RichText text={drill.explanation} className="rich--tight" />
           </div>
         )}
 
         {drill.hints.map((hint, idx) => (
           <details key={idx} className="disclosure">
             <summary>Hint {idx + 1}</summary>
-            <div className="disclosure-body">{hint}</div>
+            <div className="disclosure-body"><Inline text={hint} /></div>
           </details>
         ))}
       </article>

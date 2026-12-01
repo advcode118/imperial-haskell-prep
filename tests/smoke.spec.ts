@@ -83,3 +83,39 @@ test('responsive: mobile workbench switches panes via tabs', async ({ page }) =>
   await page.getByRole('tab', { name: /GHCi & Output/i }).click();
   await expect(page.getByLabel('GHCi expression or command')).toBeVisible();
 });
+
+test('phase 2: papers 2-3 and new drills render and run against the mocked playground', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('#/exams');
+  await expect(page.getByRole('link', { name: /Dependency & Constraint Solver/i })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Mini-DSL Parser & State Evaluator/i })).toBeVisible();
+  await expect(page.getByText(/Coming/i)).toHaveCount(0);
+
+  await page.goto('#/exams/paper-2');
+  await expect(page.getByRole('heading', { name: /Paper 2: Dependency & Constraint Solver/i })).toBeVisible();
+  await expect(page.getByText('DepSolver.hs')).toBeVisible();
+  await page.getByRole('tab', { name: /Part 4/i }).click();
+  await expect(page.getByRole('heading', { name: /Backtracking Solver and Install Plan/i })).toBeVisible();
+
+  await page.goto('#/exams/paper-3');
+  await expect(page.getByRole('heading', { name: /Paper 3: Mini-DSL Parser & State Evaluator/i })).toBeVisible();
+  await page.getByRole('tab', { name: /Part 3/i }).click();
+  await expect(page.getByRole('heading', { name: /The Eval Monad/i })).toBeVisible();
+
+  await page.goto('#/drills');
+  await expect(page.getByRole('heading', { name: /GHCi Closed-Book Detective Drills/i, level: 2 })).toBeVisible();
+
+  await page.goto('#/drills/map-set/map-group-stable');
+  await expect(page.getByRole('heading', { name: /Stable groupInto/i })).toBeVisible();
+  await page.getByRole('button', { name: /Run tests/i }).click();
+  await expect(page.getByText(/no test results|0 \/ 4|##DONE|tests? (passed|failed)/i).first()).toBeVisible();
+
+  await page.goto('#/drills/ghci-detective/ghci-minimal-pragma');
+  await page.getByRole('radio', { name: /Either `?foldMap`? or `?foldr`?/i }).click();
+  await page.getByRole('button', { name: /Check answer/i }).click();
+  await expect(page.getByText(/✓ Correct/i)).toBeVisible();
+
+  expect(errors).toEqual([]);
+});

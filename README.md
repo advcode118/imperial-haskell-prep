@@ -34,11 +34,11 @@ npm run dev        # http://localhost:5173/imperial-haskell-prep/
 
 | Command | What it does |
 | --- | --- |
-| `npm run check` | Typecheck, content schema, production build, Playwright + axe |
+| `npm run check` | Typecheck, content schema, GHC verification, production build, Playwright + axe |
 | `npm run test:e2e` | Playwright only (against `dist/` via `vite preview`; playground is mocked) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run check:content` | Schema and inventory checks |
-| `npm run check:haskell` | Real GHC verification of programs (Phase 2) |
+| `npm run check:haskell` | Compiles and runs every drill starter/solution and exam skeleton/solution with local GHC 9.8.4 (`HASKELL_CHECK=skip` to skip locally) |
 | `npm run build` / `npm run preview` | Production build into `dist/` |
 
 The site is a static Vite + React + TypeScript build using hash routing, deployed

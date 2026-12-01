@@ -42,24 +42,22 @@ export function HomePage() {
     (d) => store.drills[d.id]?.status === 'solved',
   ).length;
   const readyExams = ALL_EXAMS.filter((e) => e.status === 'ready');
-  const paper1 = readyExams[0];
-  const paper1Passed = paper1
-    ? (store.exams[paper1.id]?.passedParts.length ?? 0)
-    : 0;
-  const paper1Total = paper1 ? paper1.parts.length : 0;
+  const partsPassed = readyExams.reduce(
+    (acc, e) => acc + (store.exams[e.id]?.passedParts.length ?? 0),
+    0,
+  );
+  const partsTotal = readyExams.reduce((acc, e) => acc + e.parts.length, 0);
 
   return (
     <div className="reading-page reading-page--wide">
-      <div className="prose" style={{ maxWidth: 'var(--measure)' }}>
-        <span className="badge badge--haskell" style={{ marginBottom: '0.75rem' }}>
-          Imperial COMP40009 · Unofficial Revision Workbench
-        </span>
-        <h1>Haskell Final Test Prep</h1>
+      <header className="page-intro">
+        <p className="eyebrow">Imperial COMP40009 · Unofficial revision workbench</p>
+        <h1 className="page-title page-title--display">Haskell Final Test Prep</h1>
         <p className="lead">
           Targeted drills, timed 3-hour papers, closed-book GHCi practice, and staff exam
           technique for students who already know Haskell.
         </p>
-      </div>
+      </header>
 
       <section className="countdown-box" aria-label="Exam countdown">
         <div>
@@ -116,7 +114,7 @@ export function HomePage() {
       )}
 
       <section aria-label="Study sections">
-        <div className="card-grid">
+        <div className="card-grid card-grid--2">
           <Link to="/ghci" className="card">
             <div className="card-header">
               <h2 className="card-title">GHCi Workbench</h2>
@@ -146,7 +144,7 @@ export function HomePage() {
               Monads.
             </p>
             <div className="card-meta">
-              <span>8 topics · Live hidden tests</span>
+              <span>{ALL_DRILLS.length} drills · 8 topics</span>
               <span>Practise →</span>
             </div>
           </Link>
@@ -155,7 +153,7 @@ export function HomePage() {
             <div className="card-header">
               <h2 className="card-title">Timed Exam Papers</h2>
               <span className="badge badge--good">
-                P1: {paper1Passed}/{paper1Total} parts
+                {partsPassed} / {partsTotal} parts
               </span>
             </div>
             <p className="card-desc">
@@ -164,7 +162,7 @@ export function HomePage() {
               solutions.
             </p>
             <div className="card-meta">
-              <span>Paper 1 ready (100 marks)</span>
+              <span>{readyExams.length} papers · 100 marks each</span>
               <span>Start paper →</span>
             </div>
           </Link>
@@ -179,14 +177,14 @@ export function HomePage() {
               block comments), efficiency mark traps, the 10-line rule, and Lexis survival.
             </p>
             <div className="card-meta">
-              <span>Complete Phase 1 guide</span>
+              <span>Staff rules · Lexis survival</span>
               <span>Read guide →</span>
             </div>
           </Link>
         </div>
       </section>
 
-      <section className="prose" style={{ maxWidth: 'var(--measure)', marginTop: '2rem' }}>
+      <section className="prose home-notes">
         <h2>How this exam works</h2>
         <ul>
           <li>

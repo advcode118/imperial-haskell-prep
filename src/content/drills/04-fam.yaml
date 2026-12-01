@@ -104,3 +104,371 @@ drills:
       `fmap id (Counted 0 'a') == Counted 1 'a' /= Counted 0 'a'` violates identity, AND
       `fmap (f . g)` increments `n` once whereas `fmap f . fmap g` increments `n` twice,
       violating composition. A lawful `Functor` must preserve structure verbatim.
+
+  - id: fam-state-relabel
+    topic: fam
+    title: Hand-Rolled `State` and Tree Relabelling
+    kind: write
+    difficulty: exam
+    examSignal: Custom State monad instances (Notes12) + threading a counter through a tree
+    prompt: |
+      Without `Control.Monad.State`, complete:
+
+      1. `Functor`, `Applicative`, `Monad` for `newtype State s a = State { runState :: s -> (a, s) }`.
+      2. `get`, `put`, `modify`, and `fresh :: State Int Int` (returns the counter, then increments it).
+      3. `label :: Tree a -> State Int (Tree (Int, a))` numbering nodes in **pre-order** (node, then left, then right).
+    starterCode: |
+      module StateRelabel where
+
+      newtype State s a = State { runState :: s -> (a, s) }
+
+      instance Functor (State s) where
+        fmap = undefined
+
+      instance Applicative (State s) where
+        pure  = undefined
+        (<*>) = undefined
+
+      instance Monad (State s) where
+        (>>=) = undefined
+
+      get :: State s s
+      get = undefined
+
+      put :: s -> State s ()
+      put = undefined
+
+      modify :: (s -> s) -> State s ()
+      modify = undefined
+
+      evalState :: State s a -> s -> a
+      evalState m s = fst (runState m s)
+
+      fresh :: State Int Int
+      fresh = undefined
+
+      data Tree a = Leaf | Node (Tree a) a (Tree a)
+        deriving (Eq, Show)
+
+      label :: Tree a -> State Int (Tree (Int, a))
+      label = undefined
+    solutionCode: |
+      module StateRelabel where
+
+      newtype State s a = State { runState :: s -> (a, s) }
+
+      instance Functor (State s) where
+        fmap f (State g) = State $ \s -> let (a, s') = g s in (f a, s')
+
+      instance Applicative (State s) where
+        pure a = State $ \s -> (a, s)
+        State mf <*> State ma = State $ \s ->
+          let (f, s1) = mf s
+              (a, s2) = ma s1
+          in (f a, s2)
+
+      instance Monad (State s) where
+        State m >>= k = State $ \s -> let (a, s') = m s in runState (k a) s'
+
+      get :: State s s
+      get = State $ \s -> (s, s)
+
+      put :: s -> State s ()
+      put s = State $ const ((), s)
+
+      modify :: (s -> s) -> State s ()
+      modify f = State $ \s -> ((), f s)
+
+      evalState :: State s a -> s -> a
+      evalState m s = fst (runState m s)
+
+      fresh :: State Int Int
+      fresh = do
+        n <- get
+        put (n + 1)
+        pure n
+
+      data Tree a = Leaf | Node (Tree a) a (Tree a)
+        deriving (Eq, Show)
+
+      label :: Tree a -> State Int (Tree (Int, a))
+      label Leaf = pure Leaf
+      label (Node l x r) = do
+        n  <- fresh
+        l' <- label l
+        r' <- label r
+        pure (Node l' (n, x) r')
+    ghciSample: "evalState (label (Node (Node Leaf 'a' Leaf) 'b' Leaf)) 0"
+    hints:
+      - "`>>=` runs the first computation, then feeds both its result and the new state to the continuation."
+      - "In `<*>`, thread the state left to right: `s -> s1 -> s2`."
+      - "Pre-order means call `fresh` *before* recursing into the children."
+    tests:
+      - name: "fresh twice"
+        expr: "runState ((,) <$> fresh <*> fresh) 10"
+        expected: "((10, 11), 12)"
+      - name: "modify then get"
+        expr: "evalState (modify (* 3) >> get) 7"
+        expected: "21"
+      - name: "Pre-order labelling"
+        expr: "evalState (label (Node (Node Leaf 'a' Leaf) 'b' (Node Leaf 'c' Leaf))) 0"
+        expected: "Node (Node Leaf (1, 'a') Leaf) (0, 'b') (Node Leaf (2, 'c') Leaf)"
+      - name: "Final counter equals node count"
+        expr: "snd (runState (label (Node (Node Leaf () Leaf) () (Node Leaf () Leaf))) 5)"
+        expected: "8"
+    explanation: >-
+      A `State` computation is a function `s -> (a, s)`; every instance method is about passing the
+      output state of one step as the input of the next. Once `Monad` exists, `label` reads like
+      imperative pseudocode.
+
+  - id: fam-traverse-validate
+    topic: fam
+    title: Validate Input with `traverse` and `Either`
+    kind: write
+    difficulty: core
+    examSignal: "`traverse`/`mapM` in Either; `readMaybe` for safe parsing"
+    prompt: |
+      1. `parseAge :: String -> Either String Int` — `Left ("not a number: " ++ s)` if `s` doesn't
+         parse, `Left ("out of range: " ++ s)` if outside 0..150, else `Right n`.
+      2. `parseAll :: [String] -> Either String [Int]` — fails with the **first** error.
+      3. `averageAge :: [String] -> Either String Double` — fails on any error or on an empty list
+         (`Left "no ages"`).
+    starterCode: |
+      module ValidateAges where
+
+      import Text.Read (readMaybe)
+
+      parseAge :: String -> Either String Int
+      parseAge = undefined
+
+      parseAll :: [String] -> Either String [Int]
+      parseAll = undefined
+
+      averageAge :: [String] -> Either String Double
+      averageAge = undefined
+    solutionCode: |
+      module ValidateAges where
+
+      import Text.Read (readMaybe)
+
+      parseAge :: String -> Either String Int
+      parseAge s = case readMaybe s of
+        Nothing -> Left ("not a number: " ++ s)
+        Just n
+          | n < 0 || n > 150 -> Left ("out of range: " ++ s)
+          | otherwise        -> Right n
+
+      parseAll :: [String] -> Either String [Int]
+      parseAll = traverse parseAge
+
+      averageAge :: [String] -> Either String Double
+      averageAge ss = do
+        ns <- parseAll ss
+        if null ns
+          then Left "no ages"
+          else Right (fromIntegral (sum ns) / fromIntegral (length ns))
+    ghciSample: "parseAll [\"20\", \"x\", \"200\"]"
+    hints:
+      - "`readMaybe :: Read a => String -> Maybe a` lives in `Text.Read`."
+      - "`traverse` for `Either` stops at the first `Left`."
+    tests:
+      - name: "Valid ages"
+        expr: "parseAll [\"20\", \"35\"]"
+        expected: "Right [20, 35]"
+      - name: "First error wins"
+        expr: "parseAll [\"20\", \"x\", \"200\"]"
+        expected: "Left \"not a number: x\""
+      - name: "Range check"
+        expr: "parseAge \"151\""
+        expected: "Left \"out of range: 151\""
+      - name: "Average and empty"
+        expr: "(averageAge [\"20\", \"30\"], averageAge [])"
+        expected: "(Right 25.0, Left \"no ages\")"
+    explanation: >-
+      `traverse parseAge` is the whole of `parseAll`. Using `Either String` gives a useful error at
+      no extra cost over `Maybe`, and do-notation keeps the empty-list check readable.
+
+  - id: fam-logger-monad
+    topic: fam
+    title: A Logging Monad (Writer in Disguise)
+    kind: write
+    difficulty: stretch
+    examSignal: Instances for a pair-shaped type; monoidal accumulation
+    prompt: |
+      `newtype Logger a = Logger (a, [String])` accumulates log lines. Implement `Functor`,
+      `Applicative`, and `Monad` (logs from earlier steps come first), `tell`, and
+      `collatz :: Int -> Logger Int` returning the number of steps to reach 1, logging each
+      value visited **before** stepping (so `collatz 1` logs `["1"]` and returns 0).
+    starterCode: |
+      module LoggerMonad where
+
+      newtype Logger a = Logger (a, [String])
+        deriving (Eq, Show)
+
+      runLogger :: Logger a -> (a, [String])
+      runLogger (Logger p) = p
+
+      instance Functor Logger where
+        fmap = undefined
+
+      instance Applicative Logger where
+        pure  = undefined
+        (<*>) = undefined
+
+      instance Monad Logger where
+        (>>=) = undefined
+
+      tell :: String -> Logger ()
+      tell = undefined
+
+      collatz :: Int -> Logger Int
+      collatz = undefined
+    solutionCode: |
+      module LoggerMonad where
+
+      newtype Logger a = Logger (a, [String])
+        deriving (Eq, Show)
+
+      runLogger :: Logger a -> (a, [String])
+      runLogger (Logger p) = p
+
+      instance Functor Logger where
+        fmap f (Logger (a, w)) = Logger (f a, w)
+
+      instance Applicative Logger where
+        pure a = Logger (a, [])
+        Logger (f, w1) <*> Logger (a, w2) = Logger (f a, w1 ++ w2)
+
+      instance Monad Logger where
+        Logger (a, w) >>= k = let Logger (b, w') = k a in Logger (b, w ++ w')
+
+      tell :: String -> Logger ()
+      tell s = Logger ((), [s])
+
+      collatz :: Int -> Logger Int
+      collatz n = do
+        tell (show n)
+        if n == 1
+          then pure 0
+          else (+ 1) <$> collatz (if even n then n `div` 2 else 3 * n + 1)
+    ghciSample: "runLogger (collatz 6)"
+    hints:
+      - "`pure` logs nothing; `>>=` concatenates the first log with the continuation's log."
+      - "`collatz` is: `tell`, then either stop or recurse and add one."
+    tests:
+      - name: "collatz 1"
+        expr: "runLogger (collatz 1)"
+        expected: "(0, [\"1\"])"
+      - name: "collatz 6"
+        expr: "runLogger (collatz 6)"
+        expected: "(8, [\"6\", \"3\", \"10\", \"5\", \"16\", \"8\", \"4\", \"2\", \"1\"])"
+      - name: "Applicative log order"
+        expr: "runLogger ((,) <$> (tell \"a\" >> pure 1) <*> (tell \"b\" >> pure 2))"
+        expected: "((1, 2), [\"a\", \"b\"])"
+      - name: "Left identity law"
+        expr: "runLogger (pure 3 >>= collatz) == runLogger (collatz 3)"
+        expected: "True"
+    explanation: >-
+      `Logger` is `Writer [String]`. The only design decision is log order: earlier effects first,
+      which is what makes the Applicative and Monad instances agree (`(<*>) = ap`).
+
+  - id: fam-ziplist-predict
+    topic: fam
+    title: List vs `ZipList` Applicative
+    kind: predict
+    difficulty: core
+    examSignal: Two lawful Applicatives for the same shape
+    prompt: "What does `expr` evaluate to?"
+    codeSnippet: |
+      import Control.Applicative (ZipList (..))
+
+      expr :: ([Int], [Int])
+      expr = ( (+) <$> [1, 2, 3] <*> [10, 20]
+             , getZipList ((+) <$> ZipList [1, 2, 3] <*> ZipList [10, 20]) )
+    choices:
+      - "([11, 22], [11, 22])"
+      - "([11, 21, 12, 22, 13, 23], [11, 22])"
+      - "([11, 21, 12, 22, 13, 23], [11, 22, 13])"
+      - "([11, 12, 13, 21, 22, 23], [11, 22])"
+    correctIndex: 1
+    hints:
+      - "The list Applicative takes every combination, varying the right-most list fastest."
+      - "`ZipList` zips and truncates to the shorter list."
+    explanation: >-
+      `[f x y | x <- xs, y <- ys]` is the list Applicative, so the first component is
+      `[11,21,12,22,13,23]`. `ZipList` pairs positionally and stops at the shorter list: `[11,22]`.
+
+  - id: fam-list-monad-predict
+    topic: fam
+    title: Predict a List-Monad `do` Block
+    kind: predict
+    difficulty: exam
+    examSignal: Non-determinism and `guard` in the list monad
+    prompt: "What does `expr` evaluate to?"
+    codeSnippet: |
+      import Control.Monad (guard)
+
+      expr :: [(Int, Int)]
+      expr = do
+        x <- [1 .. 4]
+        y <- [x .. 4]
+        guard (x * y == 4)
+        pure (x, y)
+    choices:
+      - "[(1,4),(2,2),(4,1)]"
+      - "[(1,4),(2,2)]"
+      - "[(2,2)]"
+      - "[(1,4),(4,1)]"
+    correctIndex: 1
+    hints:
+      - "`y` starts at `x`, so pairs satisfy `x <= y`."
+      - "`guard False` is `[]`, which prunes that branch."
+    explanation: >-
+      The generators enumerate `x <= y`; `guard` keeps only products equal to 4, giving
+      `[(1,4),(2,2)]`. `(4,1)` never appears because `y` ranges over `[4 .. 4]` when `x = 4`.
+
+  - id: fam-function-functor-predict
+    topic: fam
+    title: The Function Functor and Applicative
+    kind: predict
+    difficulty: stretch
+    examSignal: "`(->) r` instances — a favourite :t / predict question"
+    prompt: "What does `expr` evaluate to?"
+    codeSnippet: |
+      expr :: (Int, Int)
+      expr = (fmap (+ 1) (* 2) 5, ((+) <$> (* 2) <*> (+ 10)) 3)
+    choices:
+      - "(12, 19)"
+      - "(11, 19)"
+      - "(11, 16)"
+      - "Type error: functions are not Functors"
+    correctIndex: 1
+    hints:
+      - "For functions, `fmap = (.)`: `fmap (+ 1) (* 2) = (+ 1) . (* 2)`."
+      - "`(f <$> g <*> h) x = f (g x) (h x)`."
+    explanation: >-
+      `fmap (+ 1) (* 2) 5 = (5 * 2) + 1 = 11`. The reader Applicative feeds the same argument to
+      both functions: `(3 * 2) + (3 + 10) = 19`.
+
+  - id: fam-either-applicative-mc
+    topic: fam
+    title: "`Either` Applicative: Which Error Survives?"
+    kind: mc
+    difficulty: core
+    examSignal: Short-circuiting order in Applicative vs accumulating validation
+    prompt: Which value does `expr` have?
+    codeSnippet: |
+      expr :: Either String (Int, Int, Int)
+      expr = (,,) <$> Right 1 <*> Left "bad y" <*> Left "bad z"
+    choices:
+      - "Left \"bad z\""
+      - "Left \"bad y\""
+      - "Left \"bad ybad z\""
+      - "Right (1, 0, 0)"
+    correctIndex: 1
+    hints:
+      - "`Either e` is a Monad; its Applicative must agree with `ap`, which stops at the first `Left`."
+    explanation: >-
+      The standard `Either` Applicative short-circuits left to right, so the first failure,
+      `Left "bad y"`, is returned. Accumulating all errors needs a different type (a `Validation`
+      Applicative that is deliberately not a Monad).

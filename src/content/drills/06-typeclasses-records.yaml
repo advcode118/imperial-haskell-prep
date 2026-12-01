@@ -117,3 +117,210 @@ drills:
       `Data.Set` relies solely on `Ord`'s `compare`: because `compare (Task 1 "a") (Task 1 "b") == EQ`,
       the set deduplicates them into a 1-element set! Always include a tie-breaker in `compare`:
       `compare (taskPrio a) (taskPrio b) <> compare (taskName a) (taskName b)`.
+
+  - id: types-version-ord
+    topic: typeclasses-records
+    title: Consistent `Eq`, `Ord`, and `Show` for Version Numbers
+    kind: write
+    difficulty: exam
+    examSignal: Hand-written instances that must agree with each other
+    prompt: |
+      `newtype Version = Version [Int]`. Versions compare numerically component by component, and
+      trailing zeros are insignificant: `1.2 == 1.2.0`, `1.10 > 1.9`. Write `Eq`, `Ord`, and
+      `Show` (`show (Version [1,2]) == "v1.2"`) instances, plus
+      `parseVersion :: String -> Maybe Version` for strings like `"1.10.3"`.
+    starterCode: |
+      module VersionOrd where
+
+      import Data.Char (isDigit)
+      import Data.List (intercalate)
+
+      newtype Version = Version [Int]
+
+      instance Eq Version where
+        (==) = undefined
+
+      instance Ord Version where
+        compare = undefined
+
+      instance Show Version where
+        show = undefined
+
+      parseVersion :: String -> Maybe Version
+      parseVersion = undefined
+    solutionCode: |
+      module VersionOrd where
+
+      import Data.Char (isDigit)
+      import Data.List (intercalate)
+
+      newtype Version = Version [Int]
+
+      normalise :: [Int] -> [Int]
+      normalise = reverse . dropWhile (== 0) . reverse
+
+      instance Eq Version where
+        a == b = compare a b == EQ
+
+      instance Ord Version where
+        compare (Version a) (Version b) = compare (normalise a) (normalise b)
+
+      instance Show Version where
+        show (Version ns) = 'v' : intercalate "." (map show ns)
+
+      parseVersion :: String -> Maybe Version
+      parseVersion s = Version <$> traverse component (splitOn s)
+        where
+          splitOn str = case break (== '.') str of
+            (c, [])       -> [c]
+            (c, _ : rest) -> c : splitOn rest
+          component c
+            | not (null c) && all isDigit c = Just (read c)
+            | otherwise                     = Nothing
+    ghciSample: "parseVersion \"1.10.3\""
+    hints:
+      - "Normalise by stripping trailing zeros, then reuse the derived list `compare`."
+      - "Define `==` via `compare` so the two instances can never disagree."
+    tests:
+      - name: "Trailing zeros are equal"
+        expr: "(Version [1, 2] == Version [1, 2, 0], compare (Version [1, 2]) (Version [1, 2, 0, 0]))"
+        expected: "(True, EQ)"
+      - name: "Numeric, not lexicographic"
+        expr: "Version [1, 10] > Version [1, 9]"
+        expected: "True"
+      - name: "Show"
+        expr: "show (Version [2, 0, 1])"
+        expected: "\"v2.0.1\""
+      - name: "parseVersion rejects empty components"
+        expr: "(show <$> parseVersion \"1.10.3\", show <$> parseVersion \"1..2\")"
+        expected: "(Just \"v1.10.3\", Nothing)"
+      - name: "Eq agrees with compare"
+        kind: quickcheck
+        expr: "\\a b -> (Version a == Version b) == (compare (Version a) (Version b) == EQ)"
+    explanation: >-
+      `Data.Map` and `Data.Set` rely on `compare`; if `==` and `compare` disagree, lookups silently
+      fail. Deriving `==` from `compare` (or both from a normal form) keeps them consistent.
+
+  - id: types-interval-monoid
+    topic: typeclasses-records
+    title: A Bounding-Interval `Semigroup`/`Monoid`
+    kind: write
+    difficulty: core
+    examSignal: Semigroup/Monoid instances + `foldMap`
+    prompt: |
+      `data Span = NoSpan | Span Int Int` (inclusive, `lo <= hi`). `<>` gives the smallest span
+      covering both; `NoSpan` is the identity. Then write `spanOf :: [Int] -> Span` and
+      `coverage :: [(Int, Int)] -> Span` using `foldMap`.
+    starterCode: |
+      module SpanMonoid where
+
+      data Span = NoSpan | Span Int Int
+        deriving (Eq, Show)
+
+      instance Semigroup Span where
+        (<>) = undefined
+
+      instance Monoid Span where
+        mempty = undefined
+
+      spanOf :: [Int] -> Span
+      spanOf = undefined
+
+      coverage :: [(Int, Int)] -> Span
+      coverage = undefined
+    solutionCode: |
+      module SpanMonoid where
+
+      data Span = NoSpan | Span Int Int
+        deriving (Eq, Show)
+
+      instance Semigroup Span where
+        NoSpan <> s = s
+        s <> NoSpan = s
+        Span a b <> Span c d = Span (min a c) (max b d)
+
+      instance Monoid Span where
+        mempty = NoSpan
+
+      spanOf :: [Int] -> Span
+      spanOf = foldMap (\x -> Span x x)
+
+      coverage :: [(Int, Int)] -> Span
+      coverage = foldMap (\(a, b) -> Span (min a b) (max a b))
+    ghciSample: "spanOf [5, 2, 9]"
+    hints:
+      - "Handle `NoSpan` on either side first."
+      - "`foldMap f = mconcat . map f`."
+    tests:
+      - name: "spanOf"
+        expr: "(spanOf [5, 2, 9], spanOf [])"
+        expected: "(Span 2 9, NoSpan)"
+      - name: "coverage normalises reversed pairs"
+        expr: "coverage [(3, 1), (7, 8)]"
+        expected: "Span 1 8"
+      - name: "Associativity"
+        kind: quickcheck
+        expr: "\\xs ys zs -> let [a, b, c] = map spanOf [xs, ys, zs] in (a <> b) <> c == a <> (b <> c)"
+    explanation: >-
+      A lawful Monoid lets `foldMap` do all the work and makes empty input a non-event — no
+      `minimum`/`maximum` on an empty list.
+
+  - id: types-record-update-predict
+    topic: typeclasses-records
+    title: Predict Record Update and Field Selectors
+    kind: predict
+    difficulty: core
+    examSignal: Record syntax in specs; update creates a new value
+    prompt: "What does `expr` evaluate to?"
+    codeSnippet: |
+      data Account = Account { owner :: String, balance :: Int, frozen :: Bool }
+        deriving Show
+
+      deposit :: Int -> Account -> Account
+      deposit n acc
+        | frozen acc = acc
+        | otherwise  = acc { balance = balance acc + n }
+
+      expr :: (Int, Int)
+      expr =
+        let a = Account { owner = "kim", balance = 10, frozen = False }
+            b = deposit 5 (a { frozen = True })
+            c = deposit 5 a
+        in (balance b + balance a, balance c)
+    choices:
+      - "(25, 15)"
+      - "(20, 15)"
+      - "(30, 20)"
+      - "(20, 10)"
+    correctIndex: 1
+    hints:
+      - "Record update returns a new value; `a` is never modified."
+      - "`b` is frozen, so `deposit` returns it unchanged."
+    explanation: >-
+      `b` keeps balance 10 (frozen), `a` still has 10, so the first component is 20; `c` is the
+      unfrozen deposit, 15.
+
+  - id: types-derived-ord-mc
+    topic: typeclasses-records
+    title: Derived `Ord` on Constructors and `Maybe`
+    kind: mc
+    difficulty: core
+    examSignal: Relying on derived ordering for priority queues and Map keys
+    prompt: What is the value of `expr`?
+    codeSnippet: |
+      data Pri = Low | Mid | High deriving (Eq, Ord, Show)
+
+      expr :: (Ordering, Maybe Pri, Pri)
+      expr = (compare (Just Low) Nothing, maximum [Nothing, Just Low, Just Mid], minimum [High, Mid])
+    choices:
+      - "(LT, Just Mid, Mid)"
+      - "(GT, Just Mid, Mid)"
+      - "(GT, Nothing, High)"
+      - "(LT, Nothing, Mid)"
+    correctIndex: 1
+    hints:
+      - "Derived `Ord` orders constructors by declaration order: `Low < Mid < High`."
+      - "`Maybe` declares `Nothing` before `Just`, so `Nothing` is the smallest."
+    explanation: >-
+      `Nothing < Just x` for any `x`, so `compare (Just Low) Nothing == GT` and the maximum is
+      `Just Mid`. `minimum [High, Mid] == Mid`.

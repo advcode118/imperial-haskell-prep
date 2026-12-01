@@ -345,6 +345,6 @@ parts:
       - name: "Dispatches in priority order and skips cancelled jobs"
         expr: "runSchedule [Enqueue (Job 5 \"low\"), Enqueue (Job 1 \"urgent\"), Enqueue (Job 2 \"mid\"), Cancel \"urgent\", Dispatch, Dispatch]"
         expected: "([Job 2 \"mid\", Job 5 \"low\"], Map.fromList [(\"mid\", 1), (\"low\", 1)])"
-      - name: "Tracks multiple dispatches of the same jobId and re-enqueue clears cancellation"
+      - name: "Re-enqueue clears cancellation for every queued job with that jobId"
         expr: "runSchedule [Enqueue (Job 2 \"sync\"), Cancel \"sync\", Enqueue (Job 1 \"sync\"), Dispatch, Enqueue (Job 3 \"sync\"), Dispatch]"
-        expected: "([Job 1 \"sync\", Job 3 \"sync\"], Map.singleton \"sync\" 2)"
+        expected: "([Job 1 \"sync\", Job 2 \"sync\"], Map.singleton \"sync\" 2)"

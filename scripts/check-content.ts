@@ -88,22 +88,25 @@ function main(): void {
   );
 
   // 4. Validate exams
-  const paper1 = validateExamPaper(
-    loadYaml(join(CONTENT_DIR, 'exams', 'paper1.yaml')),
-    'paper1.yaml',
-  );
-  if (paper1.status !== 'ready' || paper1.parts.length < 3) {
-    throw new Error('Paper 1 must be ready and contain at least 3 parts');
+  const paperFiles = readdirSync(join(CONTENT_DIR, 'exams'))
+    .filter((f) => /^paper\d+\.yaml$/.test(f))
+    .sort();
+  const summaries: string[] = [];
+  const paperIds = new Set<string>();
+  for (const file of paperFiles) {
+    const paper = validateExamPaper(loadYaml(join(CONTENT_DIR, 'exams', file)), file);
+    if (paperIds.has(paper.id)) throw new Error(`Duplicate paper id '${paper.id}'`);
+    paperIds.add(paper.id);
+    if (paper.status !== 'ready' || paper.parts.length < 3) {
+      throw new Error(`${file} must be ready and contain at least 3 parts`);
+    }
+    const sum = paper.parts.reduce((acc, part) => acc + part.marks, 0);
+    if (sum !== paper.totalMarks) {
+      throw new Error(`${file}: part marks sum to ${sum}, expected ${paper.totalMarks}`);
+    }
+    summaries.push(`Paper ${paper.number}: ${paper.parts.length} parts, ${paper.totalMarks} marks`);
   }
-  const comingSoonRaw = loadYaml(
-    join(CONTENT_DIR, 'exams', 'coming-soon.yaml'),
-  ) as { papers?: unknown[] };
-  for (const [idx, p] of (comingSoonRaw.papers ?? []).entries()) {
-    validateExamPaper(p, `coming-soon.yaml#${idx}`);
-  }
-  console.log(
-    `✓ exams valid (Paper 1: ${paper1.parts.length} parts, ${paper1.totalMarks} marks)`,
-  );
+  console.log(`✓ exams valid (${summaries.join('; ')})`);
 }
 
 main();

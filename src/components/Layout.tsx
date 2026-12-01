@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ALL_DRILLS, getDrillById, getExamById } from '../content/load';
+import { ALL_DRILLS, ALL_EXAMS, getDrillById, getExamById } from '../content/load';
 import { getTopicMeta, TOPICS } from '../lib/nav';
 import { getStoreSnapshot, subscribeStore } from '../lib/store';
 import {
@@ -215,7 +215,7 @@ export function Layout() {
                 className={({ isActive }) => `nav-link ${isActive ? 'is-active' : ''}`}
               >
                 <span>Timed Exams</span>
-                <span className="nav-count">P1</span>
+                <span className="nav-count">{ALL_EXAMS.length}</span>
               </NavLink>
             </li>
             <li>
@@ -303,7 +303,7 @@ function buildBreadcrumbs(pathname: string): Array<{ label: string; to?: string 
     }
     if (parts[2]) {
       const drill = getDrillById(parts[2]);
-      out.push({ label: drill ? drill.title : parts[2] });
+      out.push({ label: drill ? drill.title.replace(/`/g, '') : parts[2] });
     }
     return out;
   }

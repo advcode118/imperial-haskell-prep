@@ -114,7 +114,7 @@ export function JumpModal({ onClose }: { onClose: () => void }) {
       to: `/drills/${t.id}`,
     }));
     const drillItems: JumpItem[] = ALL_DRILLS.map((d) => ({
-      label: d.title,
+      label: d.title.replace(/`/g, ''),
       meta: `Drill · ${d.kind}`,
       to: `/drills/${d.topic}/${d.id}`,
     }));

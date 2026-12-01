@@ -9,6 +9,10 @@ const ROUTES = [
   { name: 'Write Drill', hash: '#/drills/trees-adts/trees-rose-foldable' },
   { name: 'Exams', hash: '#/exams' },
   { name: 'Paper 1', hash: '#/exams/paper-1' },
+  { name: 'Paper 2', hash: '#/exams/paper-2' },
+  { name: 'Paper 3', hash: '#/exams/paper-3' },
+  { name: 'New Write Drill', hash: '#/drills/map-set/map-group-stable' },
+  { name: 'New Predict Drill', hash: '#/drills/fam/fam-ziplist-predict' },
 ];
 
 for (const theme of ['light', 'dark'] as const) {
@@ -21,7 +25,8 @@ for (const theme of ['light', 'dark'] as const) {
         }, theme);
 
         await page.goto(route.hash);
-        await page.waitForSelector('#main-content');
+        await page.waitForSelector('#main-content h1');
+        await expect(page.locator('.route-loading')).toHaveCount(0);
 
         const results = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

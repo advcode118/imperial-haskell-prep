@@ -135,3 +135,358 @@ drills:
       `Map.insertWith f k newValue map` calls `f newValue oldValue` — the **new** value is the
       first argument and the existing value is the second. The same convention applies to
       `Map.fromListWith`. Always double-check with `:doc` for non-commutative combiners like `(++)` or `(-)`.
+
+  - id: map-group-stable
+    topic: map-set
+    title: Stable `groupInto` with `Map.fromListWith`
+    kind: write
+    difficulty: core
+    examSignal: "`fromListWith` combiner order — the most common silent Map bug"
+    prompt: |
+      Implement `groupInto :: Ord k => (a -> k) -> [a] -> Map k [a]` so that each key maps to the
+      elements with that key **in their original input order**. Then implement
+      `largestGroup :: Ord k => (a -> k) -> [a] -> Maybe (k, Int)` returning the key with the most
+      elements (ties: smallest key), or `Nothing` for empty input.
+    starterCode: |
+      module GroupInto where
+
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+
+      groupInto :: Ord k => (a -> k) -> [a] -> Map k [a]
+      groupInto = undefined
+
+      largestGroup :: Ord k => (a -> k) -> [a] -> Maybe (k, Int)
+      largestGroup = undefined
+    solutionCode: |
+      module GroupInto where
+
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+
+      groupInto :: Ord k => (a -> k) -> [a] -> Map k [a]
+      groupInto key xs = Map.fromListWith (flip (++)) [(key x, [x]) | x <- xs]
+
+      largestGroup :: Ord k => (a -> k) -> [a] -> Maybe (k, Int)
+      largestGroup key xs = Map.foldrWithKey pick Nothing (Map.map length (groupInto key xs))
+        where
+          pick k n Nothing = Just (k, n)
+          pick k n best@(Just (_, m))
+            | n >= m    = Just (k, n)
+            | otherwise = best
+    ghciSample: "groupInto length [\"to\", \"be\", \"or\", \"not\", \"to\", \"be\"]"
+    hints:
+      - "`Map.fromListWith f` calls `f new old`. With `(++)` you get reverse order."
+      - "`flip (++)` appends the new singleton after the accumulated list. Fine for exam-size groups; use `Seq` or reverse once if groups are huge."
+      - "`Map.foldrWithKey` visits keys from largest to smallest, so `>=` lets the smaller key win ties."
+    tests:
+      - name: "Groups preserve input order"
+        expr: "groupInto length [\"to\", \"be\", \"or\", \"not\", \"to\"]"
+        expected: "Map.fromList [(2, [\"to\", \"be\", \"or\", \"to\"]), (3, [\"not\"])]"
+      - name: "Grouping by parity"
+        expr: "groupInto even [1 .. 6 :: Int]"
+        expected: "Map.fromList [(False, [1, 3, 5]), (True, [2, 4, 6])]"
+      - name: "largestGroup breaks ties on the smallest key"
+        expr: "largestGroup (`mod` 3) [1, 2, 4, 5, 3 :: Int]"
+        expected: "Just (1, 2)"
+      - name: "largestGroup of empty input"
+        expr: "largestGroup id ([] :: [Int])"
+        expected: "Nothing"
+    explanation: >-
+      `Map.fromListWith (++)` silently reverses each group because the combiner receives the new
+      value first. `flip (++)` (or reversing once at the end) restores input order.
+
+  - id: map-top-k-words
+    topic: map-set
+    title: Top-k Word Frequencies with Tie-Breaks
+    kind: write
+    difficulty: exam
+    examSignal: Map counting + `sortOn`/`comparing` with a compound key
+    prompt: |
+      Implement `topK :: Int -> [String] -> [(String, Int)]` returning the `k` most frequent words
+      with their counts, ordered by count **descending**, ties broken alphabetically **ascending**.
+    starterCode: |
+      module TopK where
+
+      import Data.List (sortBy, sortOn)
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+      import Data.Ord (Down (..), comparing)
+
+      frequencies :: [String] -> Map String Int
+      frequencies = undefined
+
+      topK :: Int -> [String] -> [(String, Int)]
+      topK = undefined
+    solutionCode: |
+      module TopK where
+
+      import Data.List (sortBy, sortOn)
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+      import Data.Ord (Down (..), comparing)
+
+      frequencies :: [String] -> Map String Int
+      frequencies ws = Map.fromListWith (+) [(w, 1) | w <- ws]
+
+      topK :: Int -> [String] -> [(String, Int)]
+      topK k = take k . sortOn (\(w, n) -> (Down n, w)) . Map.toList . frequencies
+    ghciSample: "topK 2 (words \"a b a c b a\")"
+    hints:
+      - "Count with `Map.fromListWith (+)`."
+      - "`sortOn (\\(w, n) -> (Down n, w))` sorts by count descending, then word ascending — tuples compare lexicographically."
+    tests:
+      - name: "Simple top-2"
+        expr: "topK 2 (words \"a b a c b a\")"
+        expected: "[(\"a\", 3), (\"b\", 2)]"
+      - name: "Ties broken alphabetically"
+        expr: "topK 3 (words \"pear fig apple fig apple pear kiwi\")"
+        expected: "[(\"apple\", 2), (\"fig\", 2), (\"pear\", 2)]"
+      - name: "k larger than vocabulary"
+        expr: "topK 10 [\"x\"]"
+        expected: "[(\"x\", 1)]"
+      - name: "Empty input"
+        expr: "topK 3 []"
+        expected: "[]"
+    explanation: >-
+      `Down` from `Data.Ord` reverses one component of a compound sort key without writing a
+      custom comparator. `Map.toList` is already sorted by word, but relying on stability is
+      fragile; the explicit tuple key documents intent.
+
+  - id: set-connected-components
+    topic: map-set
+    title: Connected Components of an Undirected Graph
+    kind: write
+    difficulty: stretch
+    examSignal: Map-of-Sets adjacency + visited Set; Sudoku/constraint-style flood fill
+    prompt: |
+      Given undirected edges as `[(Int, Int)]` and a list of vertices, implement
+      `components :: [Int] -> [(Int, Int)] -> [Set Int]` returning every connected component,
+      sorted by its smallest element. Isolated vertices form singleton components. Edges may
+      mention vertices not in the vertex list; include them too.
+    starterCode: |
+      module Components where
+
+      import Data.List (sortOn)
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+      import Data.Set (Set)
+      import qualified Data.Set as Set
+
+      adjacency :: [(Int, Int)] -> Map Int (Set Int)
+      adjacency = undefined
+
+      components :: [Int] -> [(Int, Int)] -> [Set Int]
+      components = undefined
+    solutionCode: |
+      module Components where
+
+      import Data.List (sortOn)
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+      import Data.Set (Set)
+      import qualified Data.Set as Set
+
+      adjacency :: [(Int, Int)] -> Map Int (Set Int)
+      adjacency es = Map.fromListWith Set.union
+        (concat [[(u, Set.singleton v), (v, Set.singleton u)] | (u, v) <- es])
+
+      components :: [Int] -> [(Int, Int)] -> [Set Int]
+      components vs es = sortOn Set.findMin (go allVs)
+        where
+          g = adjacency es
+          allVs = Set.fromList vs `Set.union` Map.keysSet g
+          go remaining = case Set.minView remaining of
+            Nothing -> []
+            Just (v, _) ->
+              let comp = flood Set.empty (Set.singleton v)
+              in comp : go (remaining `Set.difference` comp)
+          flood seen frontier
+            | Set.null frontier = seen
+            | otherwise =
+                let seen' = seen `Set.union` frontier
+                    next  = Set.unions [Map.findWithDefault Set.empty u g | u <- Set.toList frontier]
+                in flood seen' (next `Set.difference` seen')
+    ghciSample: "components [1 .. 6] [(1, 2), (2, 3), (5, 6)]"
+    hints:
+      - "Build a symmetric adjacency map with `Map.fromListWith Set.union`."
+      - "Repeatedly take `Set.minView` of the unvisited vertices and flood-fill from it."
+      - "`Map.keysSet` gives you the vertices that appear only in edges."
+    tests:
+      - name: "Two components and isolated vertices"
+        expr: "components [1 .. 6] [(1, 2), (2, 3), (5, 6)]"
+        expected: "[Set.fromList [1, 2, 3], Set.singleton 4, Set.fromList [5, 6]]"
+      - name: "Cycles terminate"
+        expr: "components [] [(1, 2), (2, 3), (3, 1)]"
+        expected: "[Set.fromList [1, 2, 3]]"
+      - name: "Edge-only vertices are included"
+        expr: "components [10] [(7, 8)]"
+        expected: "[Set.fromList [7, 8], Set.singleton 10]"
+      - name: "Components partition the vertex set"
+        kind: quickcheck
+        expr: "\\es -> let cs = components [] es in sum (map Set.size cs) == Set.size (Set.unions cs)"
+    explanation: >-
+      Frontier flood-fill with `Set.difference` is the same pattern used for constraint propagation:
+      each step only processes newly discovered nodes, so the whole algorithm is O((V + E) log V).
+
+  - id: map-unionwith-predict
+    topic: map-set
+    title: Predict `Map.unionWith` with a Non-Commutative Combiner
+    kind: predict
+    difficulty: core
+    examSignal: Which side's value comes first in union/insertWith/fromListWith
+    prompt: "What does `expr` evaluate to?"
+    codeSnippet: |
+      import qualified Data.Map as Map
+
+      expr :: Map.Map Int Int
+      expr = Map.unionWith (-)
+               (Map.fromList [(1, 10), (2, 5)])
+               (Map.fromList [(2, 3), (3, 1)])
+    choices:
+      - "fromList [(1,10),(2,2),(3,1)]"
+      - "fromList [(1,10),(2,-2),(3,1)]"
+      - "fromList [(1,10),(2,2),(3,-1)]"
+      - "fromList [(2,2)]"
+    correctIndex: 0
+    hints:
+      - "Keys present on only one side are copied unchanged — no combiner call."
+      - "For a shared key, `unionWith f` calls `f leftValue rightValue`."
+    explanation: >-
+      `unionWith f l r` applies `f (l ! k) (r ! k)` only to shared keys, so key 2 becomes `5 - 3 = 2`.
+      Contrast `insertWith f k new` and `fromListWith f`, which pass the **new** value first.
+
+  - id: map-fromlist-duplicates
+    topic: map-set
+    title: Duplicate Keys in `fromList` vs `fromListWith`
+    kind: mc
+    difficulty: core
+    examSignal: Last-write-wins semantics that tests often probe
+    prompt: Which line correctly states what GHCi prints?
+    codeSnippet: |
+      ghci> import qualified Data.Map as Map
+      ghci> Map.fromList [(1, "a"), (2, "x"), (1, "b")]
+      ghci> Map.fromListWith (++) [(1, "a"), (2, "x"), (1, "b")]
+    choices:
+      - "fromList [(1,\"a\"),(2,\"x\")] then fromList [(1,\"ab\"),(2,\"x\")]"
+      - "fromList [(1,\"b\"),(2,\"x\")] then fromList [(1,\"ba\"),(2,\"x\")]"
+      - "fromList [(1,\"b\"),(2,\"x\")] then fromList [(1,\"ab\"),(2,\"x\")]"
+      - "An exception: duplicate key 1"
+    correctIndex: 1
+    hints:
+      - "`fromList` is a left fold of `insert`, and `insert` overwrites."
+      - "`fromListWith f` calls `f new old`."
+    explanation: >-
+      `Map.fromList` keeps the **last** value for a duplicated key. `fromListWith (++)` evaluates
+      `"b" ++ "a"`, giving `"ba"`.
+
+  - id: map-refactor-traverse-lookup
+    topic: map-set
+    title: Refactor Nested `Map.lookup` Cases into `traverse`
+    kind: refactor
+    difficulty: exam
+    examSignal: Partial `Map.!` and staircase `case` — style and safety marks
+    prompt: |
+      `orderTotal` is correct but uses partial `Map.!` after an O(n) `elem` on `Map.keys`, and
+      `transferAll` is a staircase of `case` expressions. Refactor both to use `Map.lookup`
+      in the `Maybe` monad (`traverse`, `foldM`, or do-notation). Behaviour must not change.
+    starterCode: |
+      module TraverseLookup where
+
+      import Control.Monad (foldM)
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+
+      orderTotal :: Map String Int -> [(String, Int)] -> Maybe Int
+      orderTotal prices items =
+        if all (\(i, _) -> i `elem` Map.keys prices) items
+          then Just (sum [prices Map.! i * q | (i, q) <- items])
+          else Nothing
+
+      -- Move `amount` from `from` to `to`; fail if either account is missing or funds are short.
+      transfer :: Map String Int -> (String, String, Int) -> Maybe (Map String Int)
+      transfer accts (from, to, amount) =
+        case Map.lookup from accts of
+          Nothing -> Nothing
+          Just bal ->
+            case Map.lookup to accts of
+              Nothing -> Nothing
+              Just _ ->
+                if bal < amount
+                  then Nothing
+                  else Just (Map.adjust (+ amount) to (Map.adjust (subtract amount) from accts))
+
+      transferAll :: Map String Int -> [(String, String, Int)] -> Maybe (Map String Int)
+      transferAll accts [] = Just accts
+      transferAll accts (t : ts) =
+        case transfer accts t of
+          Nothing -> Nothing
+          Just accts' -> transferAll accts' ts
+    solutionCode: |
+      module TraverseLookup where
+
+      import Control.Monad (foldM, guard)
+      import Data.Map (Map)
+      import qualified Data.Map as Map
+
+      orderTotal :: Map String Int -> [(String, Int)] -> Maybe Int
+      orderTotal prices items = sum <$> traverse line items
+        where
+          line (i, q) = (* q) <$> Map.lookup i prices
+
+      transfer :: Map String Int -> (String, String, Int) -> Maybe (Map String Int)
+      transfer accts (from, to, amount) = do
+        bal <- Map.lookup from accts
+        _   <- Map.lookup to accts
+        guard (bal >= amount)
+        pure (Map.adjust (+ amount) to (Map.adjust (subtract amount) from accts))
+
+      transferAll :: Map String Int -> [(String, String, Int)] -> Maybe (Map String Int)
+      transferAll = foldM transfer
+    ghciSample: "orderTotal (Map.fromList [(\"tea\", 3), (\"cake\", 5)]) [(\"tea\", 2), (\"cake\", 1)]"
+    hints:
+      - "`traverse :: (a -> Maybe b) -> [a] -> Maybe [b]` fails if any lookup fails."
+      - "`guard` from `Control.Monad` turns a Bool into `Maybe ()`."
+      - "A left fold that can fail at each step is exactly `foldM`."
+    tests:
+      - name: "orderTotal sums priced items"
+        expr: "orderTotal (Map.fromList [(\"tea\", 3), (\"cake\", 5)]) [(\"tea\", 2), (\"cake\", 1)]"
+        expected: "Just 11"
+      - name: "orderTotal fails on an unknown item"
+        expr: "orderTotal (Map.fromList [(\"tea\", 3)]) [(\"tea\", 2), (\"scone\", 1)]"
+        expected: "Nothing"
+      - name: "transferAll applies transfers in order"
+        expr: "transferAll (Map.fromList [(\"a\", 10), (\"b\", 0)]) [(\"a\", \"b\", 7), (\"b\", \"a\", 2)]"
+        expected: "Just (Map.fromList [(\"a\", 5), (\"b\", 5)])"
+      - name: "transferAll fails on insufficient funds"
+        expr: "transferAll (Map.fromList [(\"a\", 10), (\"b\", 0)]) [(\"a\", \"b\", 7), (\"a\", \"b\", 7)]"
+        expected: "Nothing"
+      - name: "transfer to a missing account fails"
+        expr: "transfer (Map.fromList [(\"a\", 10)]) (\"a\", \"z\", 1)"
+        expected: "Nothing"
+    explanation: >-
+      `Map.lookup` in the `Maybe` monad replaces both the O(n) `Map.keys` membership test and the
+      partial `Map.!`. `foldM` captures "left fold where any step may fail" in one word.
+    techniqueNote: "Markers read for idiom: a staircase of `case ... Nothing -> Nothing` is a signal to reach for do-notation."
+
+  - id: set-lookupge-mc
+    topic: map-set
+    title: "Next Free Slot: `Set.lookupGE` vs Friends"
+    kind: mc
+    difficulty: exam
+    examSignal: O(log n) ordered queries instead of `filter` + `minimum`
+    prompt: |
+      `booked :: Set Int` holds booked minute offsets. You need the earliest booked offset at or
+      after `t`, or `Nothing`, in O(log n). Which expression is correct?
+    choices:
+      - "Set.lookupMin (Set.filter (>= t) booked)"
+      - "Set.lookupGE t booked"
+      - "Set.lookupGT t booked"
+      - "fst <$> Set.minView (snd (Set.split t booked))"
+    correctIndex: 1
+    hints:
+      - "`GT` is strictly greater; `GE` includes `t` itself."
+      - "`Set.filter` is O(n) and `Set.split` drops `t` itself."
+    explanation: >-
+      `Set.lookupGE t s` is the O(log n) answer. Option 1 is correct but O(n); option 3 skips a
+      booking exactly at `t`; option 4 also loses `t` because `Set.split` excludes the pivot.

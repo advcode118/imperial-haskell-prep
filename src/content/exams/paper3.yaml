@@ -1,0 +1,494 @@
+id: paper-3
+number: 3
+title: Mini-DSL Parser & State Evaluator
+subtitle: Custom Functor/Applicative/Monad Instances, Applicative Parser Combinators, and Either + State Evaluation
+status: ready
+durationMinutes: 180
+totalMarks: 100
+topics:
+- Functors, Applicatives & Monads
+- Applicative Parsing & Combinators
+- State / Either Evaluation
+- AST Transformations
+overview: 'An original 3-hour paper in the style of a Lexis final. You implement a tiny imperative language end to end: a hand-rolled parser type with all four instances, an expression and statement grammar with precedence and keywords, a constant folder, an `Eval` monad combining state and failure, and an interpreter with fuel-limited loops. Parts build on each other, but each has tests that exercise it in isolation where possible.'
+rulesSummary:
+- Do not change the provided types or type signatures.
+- Leave unfinished functions as `= undefined` and wrap broken attempts in `{- ... -}`.
+- Do not import parser or monad libraries (`Text.Parsec`, `Control.Monad.State`); the point is to write the instances yourself.
+- Use the embedded GHCi tab (`:i Alternative`, `:t traverse`, `:doc many`) as you would in closed-book Lexis.
+skeletonCode: |
+  module MiniDsl where
+
+  import Control.Applicative
+  import Data.Char (isAlpha, isAlphaNum, isDigit, isSpace)
+  import Data.Map (Map)
+  import qualified Data.Map as Map
+
+  ------------------------------------------------------------------
+  -- Types (do not change)
+
+  newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+  data Op = Add | Sub | Mul | Div
+    deriving (Eq, Show)
+
+  data Expr = Num Int | Var String | BinOp Op Expr Expr
+    deriving (Eq, Show)
+
+  data Stmt = Assign String Expr | Print Expr | While Expr [Stmt]
+    deriving (Eq, Show)
+
+  data EvalError = Unbound String | DivByZero | OutOfFuel
+    deriving (Eq, Show)
+
+  -- | Machine state. `output` holds printed values, most recent first.
+  data Machine = Machine { vars :: Map String Int, fuel :: Int, output :: [Int] }
+    deriving (Eq, Show)
+
+  newtype Eval a = Eval { runEval :: Machine -> Either EvalError (a, Machine) }
+
+  start :: Int -> Machine
+  start n = Machine { vars = Map.empty, fuel = n, output = [] }
+
+  keywords :: [String]
+  keywords = ["print", "while"]
+
+  ------------------------------------------------------------------
+  -- Part 1: Parser combinators
+
+  instance Functor Parser where
+    fmap = undefined
+
+  instance Applicative Parser where
+    pure  = undefined
+    (<*>) = undefined
+
+  instance Monad Parser where
+    (>>=) = undefined
+
+  instance Alternative Parser where
+    empty = undefined
+    (<|>) = undefined
+
+  satisfy :: (Char -> Bool) -> Parser Char
+  satisfy = undefined
+
+  eof :: Parser ()
+  eof = undefined
+
+  token :: Parser a -> Parser a
+  token = undefined
+
+  symbol :: String -> Parser String
+  symbol = undefined
+
+  number :: Parser Int
+  number = undefined
+
+  identifier :: Parser String
+  identifier = undefined
+
+  ------------------------------------------------------------------
+  -- Part 2: Parsing and simplifying the language
+
+  expr :: Parser Expr
+  expr = undefined
+
+  stmt :: Parser Stmt
+  stmt = undefined
+
+  parseProgram :: String -> Maybe [Stmt]
+  parseProgram = undefined
+
+  constFold :: Expr -> Expr
+  constFold = undefined
+
+  ------------------------------------------------------------------
+  -- Part 3: The Eval monad
+
+  instance Functor Eval where
+    fmap = undefined
+
+  instance Applicative Eval where
+    pure  = undefined
+    (<*>) = undefined
+
+  instance Monad Eval where
+    (>>=) = undefined
+
+  throwE :: EvalError -> Eval a
+  throwE = undefined
+
+  lookupVar :: String -> Eval Int
+  lookupVar = undefined
+
+  setVar :: String -> Int -> Eval ()
+  setVar = undefined
+
+  evalExpr :: Expr -> Eval Int
+  evalExpr = undefined
+
+  ------------------------------------------------------------------
+  -- Part 4: Running programs
+
+  tick :: Eval ()
+  tick = undefined
+
+  exec :: Stmt -> Eval ()
+  exec = undefined
+
+  runProgram :: Int -> String -> Either String ([Int], Map String Int)
+  runProgram = undefined
+solutionCode: |
+  module MiniDsl where
+
+  import Control.Applicative
+  import Data.Char (isAlpha, isAlphaNum, isDigit, isSpace)
+  import Data.Map (Map)
+  import qualified Data.Map as Map
+
+  ------------------------------------------------------------------
+  -- Types (do not change)
+
+  newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+  data Op = Add | Sub | Mul | Div
+    deriving (Eq, Show)
+
+  data Expr = Num Int | Var String | BinOp Op Expr Expr
+    deriving (Eq, Show)
+
+  data Stmt = Assign String Expr | Print Expr | While Expr [Stmt]
+    deriving (Eq, Show)
+
+  data EvalError = Unbound String | DivByZero | OutOfFuel
+    deriving (Eq, Show)
+
+  -- | Machine state. `output` holds printed values, most recent first.
+  data Machine = Machine { vars :: Map String Int, fuel :: Int, output :: [Int] }
+    deriving (Eq, Show)
+
+  newtype Eval a = Eval { runEval :: Machine -> Either EvalError (a, Machine) }
+
+  start :: Int -> Machine
+  start n = Machine { vars = Map.empty, fuel = n, output = [] }
+
+  keywords :: [String]
+  keywords = ["print", "while"]
+
+  ------------------------------------------------------------------
+  -- Part 1: Parser combinators
+
+  instance Functor Parser where
+    fmap f (Parser p) = Parser $ \s -> case p s of
+      Nothing      -> Nothing
+      Just (a, s') -> Just (f a, s')
+
+  instance Applicative Parser where
+    pure a = Parser $ \s -> Just (a, s)
+    pf <*> pa = pf >>= \f -> fmap f pa
+
+  instance Monad Parser where
+    Parser p >>= k = Parser $ \s -> case p s of
+      Nothing      -> Nothing
+      Just (a, s') -> runParser (k a) s'
+
+  instance Alternative Parser where
+    empty = Parser (const Nothing)
+    Parser p <|> Parser q = Parser $ \s -> case p s of
+      Nothing -> q s
+      r       -> r
+
+  satisfy :: (Char -> Bool) -> Parser Char
+  satisfy ok = Parser $ \s -> case s of
+    (c : cs) | ok c -> Just (c, cs)
+    _               -> Nothing
+
+  eof :: Parser ()
+  eof = Parser $ \s -> if null s then Just ((), s) else Nothing
+
+  token :: Parser a -> Parser a
+  token p = p <* many (satisfy isSpace)
+
+  symbol :: String -> Parser String
+  symbol = token . traverse (satisfy . (==))
+
+  number :: Parser Int
+  number = token (read <$> some (satisfy isDigit))
+
+  identifier :: Parser String
+  identifier = token $ do
+    name <- (:) <$> satisfy isAlpha <*> many (satisfy isAlphaNum)
+    if name `elem` keywords then empty else pure name
+
+  ------------------------------------------------------------------
+  -- Part 2: Parsing and simplifying the language
+
+  chainl1 :: Parser a -> Parser (a -> a -> a) -> Parser a
+  chainl1 p op = p >>= rest
+    where
+      rest acc = (do f <- op; x <- p; rest (f acc x)) <|> pure acc
+
+  expr :: Parser Expr
+  expr = term `chainl1` (binop Add "+" <|> binop Sub "-")
+    where
+      term   = factor `chainl1` (binop Mul "*" <|> binop Div "/")
+      factor = Num <$> number <|> Var <$> identifier <|> symbol "(" *> expr <* symbol ")"
+      binop o s = BinOp o <$ symbol s
+
+  stmt :: Parser Stmt
+  stmt = printS <|> whileS <|> assignS
+    where
+      printS  = Print <$> (keyword "print" *> expr <* symbol ";")
+      whileS  = While <$> (keyword "while" *> expr) <*> (symbol "{" *> many stmt <* symbol "}")
+      assignS = Assign <$> identifier <*> (symbol "=" *> expr <* symbol ";")
+      keyword w = token (traverse (satisfy . (==)) w <* notAlphaNum)
+      notAlphaNum = Parser $ \s -> case s of
+        (c : _) | isAlphaNum c -> Nothing
+        _                      -> Just ((), s)
+
+  parseProgram :: String -> Maybe [Stmt]
+  parseProgram s = fst <$> runParser (many (satisfy isSpace) *> many stmt <* eof) s
+
+  constFold :: Expr -> Expr
+  constFold (BinOp o l r) = case (o, constFold l, constFold r) of
+    (Div, l', Num 0) -> BinOp Div l' (Num 0)
+    (_, Num a, Num b) -> Num (apply o a b)
+    (_, l', r')       -> BinOp o l' r'
+  constFold e = e
+
+  apply :: Op -> Int -> Int -> Int
+  apply Add = (+)
+  apply Sub = (-)
+  apply Mul = (*)
+  apply Div = div
+
+  ------------------------------------------------------------------
+  -- Part 3: The Eval monad
+
+  instance Functor Eval where
+    fmap f (Eval m) = Eval $ \st -> case m st of
+      Left e         -> Left e
+      Right (a, st') -> Right (f a, st')
+
+  instance Applicative Eval where
+    pure a = Eval $ \st -> Right (a, st)
+    ef <*> ea = ef >>= \f -> fmap f ea
+
+  instance Monad Eval where
+    Eval m >>= k = Eval $ \st -> case m st of
+      Left e         -> Left e
+      Right (a, st') -> runEval (k a) st'
+
+  getMachine :: Eval Machine
+  getMachine = Eval $ \st -> Right (st, st)
+
+  putMachine :: Machine -> Eval ()
+  putMachine st = Eval $ const (Right ((), st))
+
+  throwE :: EvalError -> Eval a
+  throwE e = Eval $ const (Left e)
+
+  lookupVar :: String -> Eval Int
+  lookupVar x = do
+    st <- getMachine
+    maybe (throwE (Unbound x)) pure (Map.lookup x (vars st))
+
+  setVar :: String -> Int -> Eval ()
+  setVar x v = do
+    st <- getMachine
+    putMachine st { vars = Map.insert x v (vars st) }
+
+  evalExpr :: Expr -> Eval Int
+  evalExpr (Num n) = pure n
+  evalExpr (Var x) = lookupVar x
+  evalExpr (BinOp o l r) = do
+    a <- evalExpr l
+    b <- evalExpr r
+    if o == Div && b == 0 then throwE DivByZero else pure (apply o a b)
+
+  ------------------------------------------------------------------
+  -- Part 4: Running programs
+
+  tick :: Eval ()
+  tick = do
+    st <- getMachine
+    if fuel st <= 0 then throwE OutOfFuel else putMachine st { fuel = fuel st - 1 }
+
+  exec :: Stmt -> Eval ()
+  exec (Assign x e) = evalExpr e >>= setVar x
+  exec (Print e) = do
+    v  <- evalExpr e
+    st <- getMachine
+    putMachine st { output = v : output st }
+  exec loop@(While c body) = do
+    v <- evalExpr c
+    if v == 0
+      then pure ()
+      else tick >> mapM_ exec body >> exec loop
+
+  runProgram :: Int -> String -> Either String ([Int], Map String Int)
+  runProgram n src = case parseProgram src of
+    Nothing   -> Left "parse error"
+    Just prog -> case runEval (mapM_ exec prog) (start n) of
+      Left err      -> Left (show err)
+      Right (_, st) -> Right (reverse (output st), vars st)
+techniqueNotes:
+- Write the four `Parser` instances first and test them with `runParser` in GHCi; everything else depends on them.
+- Defining `<*>` via `>>=` is legal and quick once `Monad` exists; markers accept it.
+- '`chainl1` is the standard cure for left recursion; one level per precedence tier keeps the grammar readable.'
+- Keywords need a "not followed by an identifier character" check, otherwise `printx` parses as `print x`.
+- '`Eval` is `StateT Machine (Either EvalError)` written by hand: every instance just threads the machine and short-circuits on `Left`.'
+- Record update syntax (`st { fuel = fuel st - 1 }`) keeps state changes to one line each.
+parts:
+- id: part-1
+  label: Part 1
+  title: Parser Instances and Lexical Combinators
+  marks: 25
+  spec: |
+    Complete the `Functor`, `Applicative`, `Monad`, and `Alternative` instances for the provided
+    `Parser`, then the lexical helpers. All tokens consume trailing whitespace; leading whitespace is
+    handled once by `parseProgram` in Part 2.
+  requirements:
+  - '`p <|> q` runs `q` on the original input if `p` fails.'
+  - '`satisfy ok` consumes one character satisfying `ok`; `eof` succeeds only on empty input.'
+  - '`token p` runs `p` then skips any whitespace; `symbol s` matches the exact string `s` as a token.'
+  - '`number` parses one or more digits as an `Int`; `identifier` parses a letter followed by letters/digits, and fails on any of the `keywords`.'
+  hints:
+  - '`many` and `some` come for free from `Alternative`.'
+  - '`symbol = token . traverse (satisfy . (==))`.'
+  - '`identifier` needs `>>=` (or a guard) to reject keywords after reading the name.'
+  tests:
+  - name: Applicative sequencing
+    expr: runParser ((,) <$> satisfy isDigit <*> satisfy isAlpha) "1a!"
+    expected: Just (('1', 'a'), "!")
+  - name: Alternative backtracks
+    expr: runParser (symbol "<=" <|> symbol "<") "< 3"
+    expected: Just ("<", "3")
+  - name: eof
+    expr: (runParser eof "", runParser eof "x")
+    expected: (Just ((), ""), Nothing)
+  - name: number skips trailing spaces
+    expr: runParser number "42  rest"
+    expected: Just (42, "rest")
+  - name: identifier rejects keywords
+    expr: (runParser identifier "x1 = 2", runParser identifier "print")
+    expected: (Just ("x1", "= 2"), Nothing)
+  - name: Functor identity law
+    expr: \s -> runParser (fmap id number) s == runParser number s
+    kind: quickcheck
+- id: part-2
+  label: Part 2
+  title: Expressions, Statements, and Constant Folding
+  marks: 25
+  spec: |
+    Grammar (whitespace allowed between tokens):
+
+        expr   ::= term   (("+" | "-") term)*      -- left associative
+        term   ::= factor (("*" | "/") factor)*    -- left associative, binds tighter
+        factor ::= number | identifier | "(" expr ")"
+        stmt   ::= "print" expr ";"
+                 | "while" expr "{" stmt* "}"
+                 | identifier "=" expr ";"
+        program ::= stmt*   -- the whole input, leading whitespace allowed
+
+    A keyword only counts if it is not immediately followed by a letter or digit, so `printx = 1;`
+    is an assignment.
+  requirements:
+  - '`expr` builds `BinOp` trees with the precedence and left associativity above.'
+  - '`stmt` parses one statement; `parseProgram` parses a whole program or returns `Nothing` (no partial parses).'
+  - '`constFold` replaces every operator whose operands fold to constants with the result, bottom-up, except that a division whose divisor folds to `Num 0` is kept (with its folded operands) so the error happens at run time.'
+  hints:
+  - 'Write `chainl1 :: Parser a -> Parser (a -> a -> a) -> Parser a` as a helper.'
+  - '`BinOp Add <$ symbol "+"` parses the operator and returns the constructor.'
+  - For `constFold`, fold both children first, then pattern match on the results.
+  tests:
+  - name: Precedence and associativity
+    expr: fst <$> runParser expr "1 - 2 * x + 3"
+    expected: Just (BinOp Add (BinOp Sub (Num 1) (BinOp Mul (Num 2) (Var "x"))) (Num 3))
+  - name: Parentheses
+    expr: fst <$> runParser expr "(1 - 2) - 3"
+    expected: Just (BinOp Sub (BinOp Sub (Num 1) (Num 2)) (Num 3))
+  - name: A while program
+    expr: parseProgram "  x = 10; while x { print x; x = x - 3; }"
+    expected: Just [Assign "x" (Num 10), While (Var "x") [Print (Var "x"), Assign "x" (BinOp Sub (Var "x") (Num 3))]]
+  - name: Keyword prefix is an identifier
+    expr: parseProgram "printx = 2; print printx;"
+    expected: Just [Assign "printx" (Num 2), Print (Var "printx")]
+  - name: Incomplete programs fail
+    expr: (parseProgram "x = ;", parseProgram "print 1")
+    expected: (Nothing, Nothing)
+  - name: constFold folds constant subtrees
+    expr: constFold (BinOp Add (BinOp Mul (Num 2) (Num 3)) (Var "y"))
+    expected: BinOp Add (Num 6) (Var "y")
+  - name: constFold keeps division by zero
+    expr: constFold (BinOp Div (BinOp Add (Num 1) (Num 1)) (BinOp Sub (Num 2) (Num 2)))
+    expected: BinOp Div (Num 2) (Num 0)
+- id: part-3
+  label: Part 3
+  title: The Eval Monad
+  marks: 25
+  spec: |
+    `Eval a` is a function from the current `Machine` to either an `EvalError` or a result with the
+    updated machine. Implement its instances, the primitive operations, and `evalExpr`.
+  requirements:
+  - The instances thread the machine left to right and stop at the first `Left`.
+  - '`throwE e` fails with `e`; `lookupVar x` fails with `Unbound x` if `x` is not set; `setVar` inserts or overwrites.'
+  - '`evalExpr` evaluates both operands left to right, uses `div` for `Div`, and fails with `DivByZero` when the divisor is 0.'
+  hints:
+  - 'Write `getMachine :: Eval Machine` and `putMachine :: Machine -> Eval ()` helpers first.'
+  - '`maybe (throwE (Unbound x)) pure (Map.lookup x (vars st))` is all of `lookupVar`.'
+  tests:
+  - name: Variables and arithmetic
+    expr: fst <$> runEval (evalExpr (BinOp Add (Var "x") (Num 1))) (start 0) { vars = Map.fromList [("x", 41)] }
+    expected: Right 42
+  - name: Unbound variable
+    expr: fst <$> runEval (evalExpr (BinOp Div (Num 1) (Var "y"))) (start 0)
+    expected: Left (Unbound "y")
+  - name: Division by zero
+    expr: fst <$> runEval (evalExpr (BinOp Div (Num 7) (BinOp Sub (Num 2) (Num 2)))) (start 0)
+    expected: Left DivByZero
+  - name: setVar then lookupVar
+    expr: fst <$> runEval (setVar "a" 3 >> setVar "a" 4 >> lookupVar "a") (start 0)
+    expected: Right 4
+  - name: Failure discards later effects
+    expr: vars . snd <$> runEval (setVar "a" 1 >> throwE OutOfFuel >> setVar "b" 2) (start 0)
+    expected: Left OutOfFuel
+  - name: Monad left identity
+    expr: '\n -> (fst <$> runEval (pure n >>= \v -> setVar "v" v >> lookupVar "v") (start 0)) == Right (n :: Int)'
+    kind: quickcheck
+- id: part-4
+  label: Part 4
+  title: Running Programs with Fuel
+  marks: 25
+  spec: |
+    Execute statements. Every iteration of a `while` body costs one unit of `fuel`; loops stop when
+    the condition evaluates to 0.
+  requirements:
+  - '`tick` fails with `OutOfFuel` if `fuel` is 0, otherwise decrements it.'
+  - '`exec (Print e)` evaluates `e` and prepends the value to `output`; `exec (Assign x e)` evaluates then sets `x`.'
+  - '`exec (While c body)` evaluates `c`; if it is non-zero it calls `tick`, executes the body, then repeats.'
+  - '`runProgram n src` parses `src` (`Left "parse error"` on failure), runs it from `start n`, and returns the printed values in order with the final variables; evaluation errors become `Left (show err)`.'
+  hints:
+  - '`mapM_ exec body` runs a block.'
+  - Writing the loop as `exec loop@(While c body) = ... >> exec loop` keeps it to five lines.
+  - Reverse `output` once at the end rather than appending with `++` on every print.
+  tests:
+  - name: Factorial
+    expr: runProgram 100 "n = 5; acc = 1; while n { acc = acc * n; n = n - 1; } print acc;"
+    expected: Right ([120], Map.fromList [("acc", 120), ("n", 0)])
+  - name: Output order
+    expr: runProgram 10 "x = 3; while x { print x; x = x - 1; } print 0;"
+    expected: Right ([3, 2, 1, 0], Map.fromList [("x", 0)])
+  - name: Fuel runs out
+    expr: runProgram 3 "x = 1; while x { print x; }"
+    expected: Left "OutOfFuel"
+  - name: A loop that never runs costs no fuel
+    expr: runProgram 0 "x = 0; while x { print 9; } print x;"
+    expected: Right ([0], Map.fromList [("x", 0)])
+  - name: Errors are reported
+    expr: (runProgram 10 "print 1 / 0;", runProgram 10 "print y;", runProgram 10 "print (1;")
+    expected: (Left "DivByZero", Left "Unbound \"y\"", Left "parse error")
+  - name: tick decrements fuel
+    expr: fuel . snd <$> runEval (tick >> tick) (start 5)
+    expected: Right 3

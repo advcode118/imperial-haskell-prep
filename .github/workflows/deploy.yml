@@ -24,13 +24,23 @@ jobs:
           node-version: 22
           cache: npm
 
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: '9.8.4'
+          cabal-version: 'latest'
+
+      - name: Install QuickCheck for check:haskell
+        run: |
+          cabal update
+          cabal install --lib QuickCheck
+
       - name: Install dependencies
         run: npm ci
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Run full check (typecheck, content, build, Playwright + axe)
+      - name: Run full check (typecheck, content, GHC 9.8.4 compile + tests, build, Playwright + axe)
         run: npm run check
 
       - name: Upload Pages artifact

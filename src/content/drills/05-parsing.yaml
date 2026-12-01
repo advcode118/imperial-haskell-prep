@@ -157,3 +157,570 @@ drills:
       Never pass a nullable parser (one that can succeed without consuming input, such as
       `optional p`, `many p`, or `pure x`) into `many` or `some`. It succeeds repeatedly on the
       unchanged input string and loops forever.
+
+  - id: parsing-instances-from-scratch
+    topic: parsing
+    title: Parser Instances from Scratch (Functor → Alternative)
+    kind: write
+    difficulty: exam
+    examSignal: Notes13 parser type; writing all four instances is a likely first part
+    prompt: |
+      For `newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }`, implement
+      `Functor`, `Applicative`, `Monad`, and `Alternative` instances, then `item`, `satisfy`,
+      `char`, and `string :: String -> Parser String`.
+    starterCode: |
+      module ParserInstances where
+
+      import Control.Applicative
+
+      newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+      instance Functor Parser where
+        fmap = undefined
+
+      instance Applicative Parser where
+        pure  = undefined
+        (<*>) = undefined
+
+      instance Monad Parser where
+        (>>=) = undefined
+
+      instance Alternative Parser where
+        empty = undefined
+        (<|>) = undefined
+
+      item :: Parser Char
+      item = undefined
+
+      satisfy :: (Char -> Bool) -> Parser Char
+      satisfy = undefined
+
+      char :: Char -> Parser Char
+      char = undefined
+
+      string :: String -> Parser String
+      string = undefined
+    solutionCode: |
+      module ParserInstances where
+
+      import Control.Applicative
+
+      newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+      instance Functor Parser where
+        fmap f (Parser p) = Parser $ \s -> case p s of
+          Nothing      -> Nothing
+          Just (a, s') -> Just (f a, s')
+
+      instance Applicative Parser where
+        pure a = Parser $ \s -> Just (a, s)
+        pf <*> pa = do
+          f <- pf
+          f <$> pa
+
+      instance Monad Parser where
+        Parser p >>= k = Parser $ \s -> case p s of
+          Nothing      -> Nothing
+          Just (a, s') -> runParser (k a) s'
+
+      instance Alternative Parser where
+        empty = Parser (const Nothing)
+        Parser p <|> Parser q = Parser $ \s -> case p s of
+          Nothing -> q s
+          r       -> r
+
+      item :: Parser Char
+      item = Parser $ \s -> case s of
+        []       -> Nothing
+        (c : cs) -> Just (c, cs)
+
+      satisfy :: (Char -> Bool) -> Parser Char
+      satisfy ok = do
+        c <- item
+        if ok c then pure c else empty
+
+      char :: Char -> Parser Char
+      char c = satisfy (== c)
+
+      string :: String -> Parser String
+      string = traverse char
+    ghciSample: "runParser (string \"let\" <|> string \"lambda\") \"lambda x\""
+    hints:
+      - "`<*>` can be written with `>>=` once `Monad` exists — GHC allows the instances to refer to each other."
+      - "`<|>` tries the right parser on the **original** input when the left fails."
+      - "`string = traverse char` — a String is a list of Char."
+    tests:
+      - name: "item on empty input fails"
+        expr: "runParser item \"\""
+        expected: "Nothing"
+      - name: "string consumes a prefix"
+        expr: "runParser (string \"let\") \"let x\""
+        expected: "Just (\"let\", \" x\")"
+      - name: "Alternative backtracks"
+        expr: "runParser (string \"let\" <|> string \"lambda\") \"lambda x\""
+        expected: "Just (\"lambda\", \" x\")"
+      - name: "many and some from Alternative"
+        expr: "(runParser (many (char 'a')) \"aab\", runParser (some (char 'a')) \"b\")"
+        expected: "(Just (\"aa\", \"b\"), Nothing)"
+      - name: "Monad sequencing"
+        expr: "runParser (do { c <- item; d <- item; pure [d, c] }) \"xyz\""
+        expected: "Just (\"yx\", \"z\")"
+    explanation: >-
+      With `Alternative` defined, `many` and `some` come for free. Because this parser returns
+      `Maybe` and `<|>` re-runs on the original input, it backtracks fully — unlike Parsec-style
+      parsers that commit after consuming input.
+
+  - id: parsing-chainl-arith
+    topic: parsing
+    title: Left-Associative Arithmetic with `chainl1`
+    kind: write
+    difficulty: exam
+    examSignal: Operator precedence + associativity; avoiding left recursion
+    prompt: |
+      Using the provided parser, implement `chainl1 :: Parser a -> Parser (a -> a -> a) -> Parser a`
+      and an evaluator `expr :: Parser Int` for `+`, `-`, `*`, parentheses, and natural numbers,
+      with the usual precedence (`*` binds tighter) and **left** associativity. Spaces may appear
+      between tokens. `evalStr` should only succeed if the whole input is consumed.
+    starterCode: |
+      module ChainArith where
+
+      import Control.Applicative
+      import Data.Char (isDigit, isSpace)
+
+      newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+      instance Functor Parser where
+        fmap f (Parser p) = Parser $ \s -> fmap (\(a, r) -> (f a, r)) (p s)
+
+      instance Applicative Parser where
+        pure a = Parser $ \s -> Just (a, s)
+        Parser pf <*> Parser pa = Parser $ \s -> do
+          (f, s1) <- pf s
+          (a, s2) <- pa s1
+          pure (f a, s2)
+
+      instance Monad Parser where
+        Parser p >>= k = Parser $ \s -> p s >>= \(a, s') -> runParser (k a) s'
+
+      instance Alternative Parser where
+        empty = Parser (const Nothing)
+        Parser p <|> Parser q = Parser $ \s -> p s <|> q s
+
+      satisfy :: (Char -> Bool) -> Parser Char
+      satisfy ok = Parser $ \s -> case s of
+        (c : cs) | ok c -> Just (c, cs)
+        _               -> Nothing
+
+      token :: Parser a -> Parser a
+      token p = p <* many (satisfy isSpace)
+
+      symbol :: Char -> Parser Char
+      symbol = token . satisfy . (==)
+
+      number :: Parser Int
+      number = token (read <$> some (satisfy isDigit))
+
+      chainl1 :: Parser a -> Parser (a -> a -> a) -> Parser a
+      chainl1 = undefined
+
+      expr :: Parser Int
+      expr = undefined
+
+      evalStr :: String -> Maybe Int
+      evalStr = undefined
+    solutionCode: |
+      module ChainArith where
+
+      import Control.Applicative
+      import Data.Char (isDigit, isSpace)
+
+      newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+      instance Functor Parser where
+        fmap f (Parser p) = Parser $ \s -> fmap (\(a, r) -> (f a, r)) (p s)
+
+      instance Applicative Parser where
+        pure a = Parser $ \s -> Just (a, s)
+        Parser pf <*> Parser pa = Parser $ \s -> do
+          (f, s1) <- pf s
+          (a, s2) <- pa s1
+          pure (f a, s2)
+
+      instance Monad Parser where
+        Parser p >>= k = Parser $ \s -> p s >>= \(a, s') -> runParser (k a) s'
+
+      instance Alternative Parser where
+        empty = Parser (const Nothing)
+        Parser p <|> Parser q = Parser $ \s -> p s <|> q s
+
+      satisfy :: (Char -> Bool) -> Parser Char
+      satisfy ok = Parser $ \s -> case s of
+        (c : cs) | ok c -> Just (c, cs)
+        _               -> Nothing
+
+      token :: Parser a -> Parser a
+      token p = p <* many (satisfy isSpace)
+
+      symbol :: Char -> Parser Char
+      symbol = token . satisfy . (==)
+
+      number :: Parser Int
+      number = token (read <$> some (satisfy isDigit))
+
+      chainl1 :: Parser a -> Parser (a -> a -> a) -> Parser a
+      chainl1 p op = p >>= rest
+        where
+          rest acc = (do f <- op; x <- p; rest (f acc x)) <|> pure acc
+
+      expr :: Parser Int
+      expr = term `chainl1` addOp
+        where
+          term   = factor `chainl1` ((*) <$ symbol '*')
+          factor = number <|> (symbol '(' *> expr <* symbol ')')
+          addOp  = ((+) <$ symbol '+') <|> ((-) <$ symbol '-')
+
+      evalStr :: String -> Maybe Int
+      evalStr s = case runParser (many (satisfy isSpace) *> expr) s of
+        Just (v, "") -> Just v
+        _            -> Nothing
+    ghciSample: "evalStr \"10 - 3 - 2\""
+    hints:
+      - "`chainl1 p op` parses `p (op p)*` and folds the results from the left with an accumulator."
+      - "One `chainl1` per precedence level: `expr` over `term`, `term` over `factor`."
+      - "`(-) <$ symbol '-'` parses the symbol and returns the function."
+    tests:
+      - name: "Left associativity"
+        expr: "evalStr \"10 - 3 - 2\""
+        expected: "Just 5"
+      - name: "Precedence"
+        expr: "evalStr \"2 + 3 * 4\""
+        expected: "Just 14"
+      - name: "Parentheses and spaces"
+        expr: "evalStr \" (2 + 3) * (10 - 4) \""
+        expected: "Just 30"
+      - name: "Trailing garbage fails"
+        expr: "evalStr \"1 + 2 )\""
+        expected: "Nothing"
+    explanation: >-
+      A left-recursive grammar `expr ::= expr '-' term` would loop forever in a combinator parser.
+      `chainl1` parses the repetition iteratively and rebuilds left associativity with the
+      accumulator.
+
+  - id: parsing-sepby-lists
+    topic: parsing
+    title: "`sepBy` and Nested Integer Lists"
+    kind: write
+    difficulty: core
+    examSignal: Applicative-only parsing of bracketed, separated data
+    prompt: |
+      Implement `sepBy :: Parser a -> Parser sep -> Parser [a]` (zero or more), `int :: Parser Int`
+      (optional leading `-`), and `intList :: Parser [Int]` for inputs like `"[1, -2,3]"` and `"[]"`.
+      Use only `Functor`/`Applicative`/`Alternative` combinators (no `do`).
+    starterCode: |
+      module SepByLists where
+
+      import Control.Applicative
+      import Data.Char (isDigit, isSpace)
+
+      newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+      instance Functor Parser where
+        fmap f (Parser p) = Parser $ \s -> fmap (\(a, r) -> (f a, r)) (p s)
+
+      instance Applicative Parser where
+        pure a = Parser $ \s -> Just (a, s)
+        Parser pf <*> Parser pa = Parser $ \s -> do
+          (f, s1) <- pf s
+          (a, s2) <- pa s1
+          pure (f a, s2)
+
+      instance Alternative Parser where
+        empty = Parser (const Nothing)
+        Parser p <|> Parser q = Parser $ \s -> p s <|> q s
+
+      satisfy :: (Char -> Bool) -> Parser Char
+      satisfy ok = Parser $ \s -> case s of
+        (c : cs) | ok c -> Just (c, cs)
+        _               -> Nothing
+
+      char :: Char -> Parser Char
+      char c = satisfy (== c)
+
+      spaces :: Parser ()
+      spaces = () <$ many (satisfy isSpace)
+
+      sepBy :: Parser a -> Parser sep -> Parser [a]
+      sepBy = undefined
+
+      int :: Parser Int
+      int = undefined
+
+      intList :: Parser [Int]
+      intList = undefined
+    solutionCode: |
+      module SepByLists where
+
+      import Control.Applicative
+      import Data.Char (isDigit, isSpace)
+
+      newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+      instance Functor Parser where
+        fmap f (Parser p) = Parser $ \s -> fmap (\(a, r) -> (f a, r)) (p s)
+
+      instance Applicative Parser where
+        pure a = Parser $ \s -> Just (a, s)
+        Parser pf <*> Parser pa = Parser $ \s -> do
+          (f, s1) <- pf s
+          (a, s2) <- pa s1
+          pure (f a, s2)
+
+      instance Alternative Parser where
+        empty = Parser (const Nothing)
+        Parser p <|> Parser q = Parser $ \s -> p s <|> q s
+
+      satisfy :: (Char -> Bool) -> Parser Char
+      satisfy ok = Parser $ \s -> case s of
+        (c : cs) | ok c -> Just (c, cs)
+        _               -> Nothing
+
+      char :: Char -> Parser Char
+      char c = satisfy (== c)
+
+      spaces :: Parser ()
+      spaces = () <$ many (satisfy isSpace)
+
+      sepBy :: Parser a -> Parser sep -> Parser [a]
+      sepBy p sep = ((:) <$> p <*> many (sep *> p)) <|> pure []
+
+      int :: Parser Int
+      int = sign <*> (read <$> some (satisfy isDigit))
+        where
+          sign = (negate <$ char '-') <|> pure id
+
+      intList :: Parser [Int]
+      intList = char '[' *> spaces *> sepBy (int <* spaces) (char ',' <* spaces) <* char ']'
+    ghciSample: "runParser intList \"[1, -2,3]\""
+    hints:
+      - "`sepBy p sep` is either one `p` followed by `many (sep *> p)`, or nothing."
+      - "Parse the sign as a function: `negate <$ char '-'` or `pure id`."
+      - "Put `spaces` *after* each token so the parser never has to look back."
+    tests:
+      - name: "Simple list"
+        expr: "runParser intList \"[1, -2,3]\""
+        expected: "Just ([1, -2, 3], \"\")"
+      - name: "Empty list with spaces"
+        expr: "runParser intList \"[ ]rest\""
+        expected: "Just ([], \"rest\")"
+      - name: "Dangling comma fails"
+        expr: "runParser intList \"[1,]\""
+        expected: "Nothing"
+      - name: "Round-trips show"
+        kind: quickcheck
+        expr: "\\xs -> runParser intList (show xs) == Just (xs, \"\")"
+    explanation: >-
+      `sepBy` is the single most reused combinator in exam parsers. Expressing it with `<*>` and
+      `many` keeps the parser applicative, which also documents that no parsed value influences
+      what is parsed next.
+
+  - id: parsing-alternative-order-predict
+    topic: parsing
+    title: Predict `<|>` Order and Partial Consumption
+    kind: predict
+    difficulty: exam
+    examSignal: Ordering alternatives; longest-match pitfalls
+    prompt: |
+      Using the backtracking `Maybe` parser from the drills (where `p <|> q` runs `q` on the
+      original input only if `p` fails), what does `expr` evaluate to?
+    codeSnippet: |
+      keyword :: Parser String
+      keyword = string "in" <|> string "int"
+
+      expr :: (Maybe (String, String), Maybe (String, String))
+      expr = (runParser keyword "int x", runParser (keyword <* char ' ') "int x")
+    choices:
+      - "(Just (\"int\", \" x\"), Just (\"int\", \"x\"))"
+      - "(Just (\"in\", \"t x\"), Nothing)"
+      - "(Just (\"in\", \"t x\"), Just (\"int\", \"x\"))"
+      - "(Nothing, Nothing)"
+    correctIndex: 1
+    hints:
+      - "`string \"in\"` succeeds on `\"int x\"`, so `<|>` never tries the second branch."
+      - "Backtracking into `<|>` only happens *inside* `<|>`; the later `char ' '` failure does not re-enter it."
+    explanation: >-
+      `keyword` commits to the first successful alternative, leaving `"t x"`. The following
+      `char ' '` then fails on `'t'`, and since `<|>` already returned, the whole parse is `Nothing`.
+      Put longer alternatives first (`string "int" <|> string "in"`) or parse identifiers and then
+      compare.
+
+  - id: parsing-monad-needed-mc
+    topic: parsing
+    title: When Is `Applicative` Not Enough?
+    kind: mc
+    difficulty: exam
+    examSignal: Notes13 distinction between context-free and context-sensitive parsing
+    prompt: |
+      Which of these formats **requires** the parser's `Monad` instance (`>>=`), i.e. cannot be
+      written with `Functor`/`Applicative`/`Alternative` alone?
+    choices:
+      - "A comma-separated list of integers in square brackets"
+      - "A key, an `=` sign, then a quoted string value"
+      - "A decimal length `n` followed by exactly `n` characters, e.g. `3abc`"
+      - "Arithmetic with `+`, `*`, and parentheses"
+    correctIndex: 2
+    hints:
+      - "With Applicative, the *shape* of the parser is fixed before any input is read."
+      - "Which format needs a parsed value to decide what to parse next?"
+    explanation: >-
+      The length-prefixed format needs `n` before it can build `replicateM n item`, so it needs
+      `>>=`: `nat >>= \\n -> replicateM n item`. The others have a fixed grammar and are expressible
+      applicatively (recursion and `<|>` included).
+
+  - id: parsing-do-to-applicative-refactor
+    topic: parsing
+    title: Refactor `do`-Block Parsers into Applicative Style
+    kind: refactor
+    difficulty: core
+    examSignal: Notes13 style — markers reward `<$>`, `<*>`, `<*`, `*>`, `<$`
+    prompt: |
+      The `do`-blocks below are correct. Rewrite `pair`, `assignment`, and `boolLit` in
+      applicative style (no `do`, no `>>=`). Behaviour on the tested inputs must not change.
+    starterCode: |
+      module DoToApplicative where
+
+      import Control.Applicative
+      import Data.Char (isAlpha, isDigit, isSpace)
+
+      newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+      instance Functor Parser where
+        fmap f (Parser p) = Parser $ \s -> fmap (\(a, r) -> (f a, r)) (p s)
+
+      instance Applicative Parser where
+        pure a = Parser $ \s -> Just (a, s)
+        Parser pf <*> Parser pa = Parser $ \s -> do
+          (f, s1) <- pf s
+          (a, s2) <- pa s1
+          pure (f a, s2)
+
+      instance Monad Parser where
+        Parser p >>= k = Parser $ \s -> p s >>= \(a, s') -> runParser (k a) s'
+
+      instance Alternative Parser where
+        empty = Parser (const Nothing)
+        Parser p <|> Parser q = Parser $ \s -> p s <|> q s
+
+      satisfy :: (Char -> Bool) -> Parser Char
+      satisfy ok = Parser $ \s -> case s of
+        (c : cs) | ok c -> Just (c, cs)
+        _               -> Nothing
+
+      char :: Char -> Parser Char
+      char c = satisfy (== c)
+
+      string :: String -> Parser String
+      string = traverse char
+
+      tok :: Parser a -> Parser a
+      tok p = p <* many (satisfy isSpace)
+
+      nat :: Parser Int
+      nat = tok (read <$> some (satisfy isDigit))
+
+      ident :: Parser String
+      ident = tok (some (satisfy isAlpha))
+
+      pair :: Parser (Int, Int)
+      pair = do
+        _ <- tok (char '(')
+        a <- nat
+        _ <- tok (char ',')
+        b <- nat
+        _ <- tok (char ')')
+        return (a, b)
+
+      assignment :: Parser (String, Int)
+      assignment = do
+        name <- ident
+        _ <- tok (string ":=")
+        v <- nat
+        return (name, v)
+
+      boolLit :: Parser Bool
+      boolLit = do
+        w <- ident
+        if w == "true" then return True
+        else if w == "false" then return False
+        else empty
+    solutionCode: |
+      module DoToApplicative where
+
+      import Control.Applicative
+      import Data.Char (isAlpha, isDigit, isSpace)
+
+      newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
+
+      instance Functor Parser where
+        fmap f (Parser p) = Parser $ \s -> fmap (\(a, r) -> (f a, r)) (p s)
+
+      instance Applicative Parser where
+        pure a = Parser $ \s -> Just (a, s)
+        Parser pf <*> Parser pa = Parser $ \s -> do
+          (f, s1) <- pf s
+          (a, s2) <- pa s1
+          pure (f a, s2)
+
+      instance Monad Parser where
+        Parser p >>= k = Parser $ \s -> p s >>= \(a, s') -> runParser (k a) s'
+
+      instance Alternative Parser where
+        empty = Parser (const Nothing)
+        Parser p <|> Parser q = Parser $ \s -> p s <|> q s
+
+      satisfy :: (Char -> Bool) -> Parser Char
+      satisfy ok = Parser $ \s -> case s of
+        (c : cs) | ok c -> Just (c, cs)
+        _               -> Nothing
+
+      char :: Char -> Parser Char
+      char c = satisfy (== c)
+
+      string :: String -> Parser String
+      string = traverse char
+
+      tok :: Parser a -> Parser a
+      tok p = p <* many (satisfy isSpace)
+
+      nat :: Parser Int
+      nat = tok (read <$> some (satisfy isDigit))
+
+      ident :: Parser String
+      ident = tok (some (satisfy isAlpha))
+
+      pair :: Parser (Int, Int)
+      pair = (,) <$> (tok (char '(') *> nat) <*> (tok (char ',') *> nat) <* tok (char ')')
+
+      assignment :: Parser (String, Int)
+      assignment = (,) <$> ident <* tok (string ":=") <*> nat
+
+      boolLit :: Parser Bool
+      boolLit = tok ((True <$ string "true") <|> (False <$ string "false"))
+    ghciSample: "runParser assignment \"x := 42\""
+    hints:
+      - "`a <* b` keeps `a`'s result; `a *> b` keeps `b`'s."
+      - "`True <$ string \"true\"` replaces the parsed string with a constant."
+      - "`boolLit` was only using `>>=` to compare a word; parse the two keywords directly instead."
+    tests:
+      - name: "pair"
+        expr: "runParser pair \"( 3 , 4 ) rest\""
+        expected: "Just ((3, 4), \"rest\")"
+      - name: "assignment"
+        expr: "runParser assignment \"x := 42\""
+        expected: "Just ((\"x\", 42), \"\")"
+      - name: "boolLit"
+        expr: "(runParser boolLit \"true \", runParser boolLit \"false\", runParser boolLit \"maybe\")"
+        expected: "(Just (True, \"\"), Just (False, \"\"), Nothing)"
+    explanation: >-
+      Applicative style shows the grammar left to right with the discarded tokens marked by
+      `<*`/`*>`. Note the refactored `boolLit` differs subtly on input like `"trueish"` — in an exam
+      check such edge cases against the spec before refactoring.

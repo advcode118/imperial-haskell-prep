@@ -11,7 +11,7 @@
     "check:content": "tsx scripts/check-content.ts",
     "check:haskell": "tsx scripts/check-haskell.ts",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm run check:content && npm run build && npm run test:e2e"
+    "check": "npm run typecheck && npm run check:content && npm run check:haskell && npm run build && npm run test:e2e"
   },
   "dependencies": {
     "@codemirror/language": "^6.13.1",

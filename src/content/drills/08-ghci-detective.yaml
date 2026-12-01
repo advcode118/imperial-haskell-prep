@@ -59,3 +59,185 @@ drills:
       `Either` has kind `* -> * -> *` (which is why `instance Functor (Either e)` partially
       applies `Either` to one type argument, giving kind `* -> *`). And `Data.Maybe.mapMaybe`
       has signature `(a -> Maybe b) -> [a] -> [b]`.
+
+  - id: ghci-browse-set-partition
+    topic: ghci-detective
+    title: "From `:browse Data.Set` to the Right Splitter"
+    kind: mc
+    difficulty: exam
+    examSignal: Closed-book discovery of Data.Set functions
+    prompt: |
+      You need to split `s :: Set Int` into the elements satisfying `even` and the rest, in one
+      pass, keeping both as Sets. From this `:browse Data.Set` excerpt, which function do you use?
+    codeSnippet: |
+      ghci> :browse Data.Set
+      filter    :: (a -> Bool) -> Set a -> Set a
+      partition :: (a -> Bool) -> Set a -> (Set a, Set a)
+      split     :: Ord a => a -> Set a -> (Set a, Set a)
+      spanAntitone :: (a -> Bool) -> Set a -> (Set a, Set a)
+    choices:
+      - "Set.split"
+      - "Set.partition"
+      - "Set.spanAntitone"
+      - "Set.filter, called twice"
+    correctIndex: 1
+    hints:
+      - "`split` takes a pivot value, not a predicate."
+      - "`spanAntitone` assumes the predicate is monotone in the ordering — `even` is not."
+    explanation: >-
+      `Set.partition even s` returns `(evens, odds)` in one traversal. `spanAntitone` has the same
+      type but silently gives wrong answers for non-monotone predicates; check `:doc` before using
+      any function whose name you don't fully recognise.
+
+  - id: ghci-type-of-foldrwithkey
+    topic: ghci-detective
+    title: "Predict `:t Map.foldrWithKey`"
+    kind: predict
+    difficulty: core
+    examSignal: Recalling argument order without Hoogle
+    prompt: "Which line does `:t Map.foldrWithKey` print (Data.Map imported qualified as Map)?"
+    choices:
+      - "Map.foldrWithKey :: (k -> a -> b -> b) -> b -> Map.Map k a -> b"
+      - "Map.foldrWithKey :: (a -> k -> b -> b) -> b -> Map.Map k a -> b"
+      - "Map.foldrWithKey :: (b -> k -> a -> b) -> b -> Map.Map k a -> b"
+      - "Map.foldrWithKey :: Ord k => (k -> a -> b -> b) -> Map.Map k a -> b -> b"
+    correctIndex: 0
+    hints:
+      - "Keys come before values everywhere in the `WithKey` family."
+      - "Folds take the initial accumulator before the structure. Does a fold need `Ord k`?"
+    explanation: >-
+      `foldrWithKey :: (k -> a -> b -> b) -> b -> Map k a -> b`. No `Ord` constraint: folding
+      only walks the existing tree. Check with `:t` in the workbench before writing a fold in the
+      exam — it takes two seconds.
+
+  - id: ghci-minimal-pragma
+    topic: ghci-detective
+    title: "Reading `{-# MINIMAL #-}` from `:i`"
+    kind: mc
+    difficulty: exam
+    examSignal: Writing instances closed-book — which methods are required?
+    prompt: |
+      You must write a `Foldable` instance and can't remember which methods are required. You run
+      `:i Foldable` and see the line below. What is the least you must define?
+    codeSnippet: |
+      ghci> :i Foldable
+      type Foldable :: (* -> *) -> Constraint
+      class Foldable t where
+        Data.Foldable.fold :: Monoid m => t m -> m
+        foldMap :: Monoid m => (a -> m) -> t a -> m
+        foldr :: (a -> b -> b) -> b -> t a -> b
+        ...
+        {-# MINIMAL foldMap | foldr #-}
+    choices:
+      - "Both `foldMap` and `foldr`"
+      - "Either `foldMap` or `foldr`"
+      - "`foldr`, `length`, and `null`"
+      - "`fold` only"
+    correctIndex: 1
+    hints:
+      - "`|` in a MINIMAL pragma means *or*; `,` means *and*."
+    explanation: >-
+      `MINIMAL foldMap | foldr` means one of the two suffices; every other method (`sum`, `elem`,
+      `toList`, `length`, ...) gets a default. The same trick tells you `Ord` needs only `compare | (<=)`.
+
+  - id: ghci-typed-hole
+    topic: ghci-detective
+    title: Let a Typed Hole Choose the Function
+    kind: mc
+    difficulty: exam
+    examSignal: Typed holes as a closed-book search engine
+    prompt: |
+      You write `summary m = map fmt (_ m)` and GHC reports the hole below. Which function
+      should replace `_`?
+    codeSnippet: |
+      error: [GHC-88464]
+        • Found hole: _ :: Map String Int -> [(String, Int)]
+        • In the expression: _ m
+          Valid hole fits include
+            Map.toList :: forall k a. Map k a -> [(k, a)]
+            Map.assocs :: forall k a. Map k a -> [(k, a)]
+            Map.toAscList :: forall k a. Map k a -> [(k, a)]
+            Map.toDescList :: forall k a. Map k a -> [(k, a)]
+    choices:
+      - "Map.toList, Map.assocs, or Map.toAscList — they are equivalent"
+      - "Only Map.toDescList, because holes list the best fit last"
+      - "Map.elems, because it returns values"
+      - "None: the hole means the program is ill-typed beyond repair"
+    correctIndex: 0
+    hints:
+      - "All four fits have the same type, so choose by documented order (`:doc`)."
+    explanation: >-
+      `toList`, `assocs`, and `toAscList` all return pairs in ascending key order; `toDescList`
+      reverses it. Typed holes plus "valid hole fits" are the closest thing to Hoogle you get in Lexis.
+
+  - id: ghci-t-compose-fmap
+    topic: ghci-detective
+    title: "Predict `:t fmap . fmap`"
+    kind: predict
+    difficulty: stretch
+    examSignal: Reading inferred types of compositions
+    prompt: "Which type does GHCi report for `:t fmap . fmap`?"
+    choices:
+      - "(Functor f1, Functor f2) => (a -> b) -> f1 (f2 a) -> f1 (f2 b)"
+      - "Functor f => (a -> b) -> f (f a) -> f (f b)"
+      - "(Functor f1, Functor f2) => (a -> b) -> f1 a -> f2 b"
+      - "Functor f => ((a -> b) -> f a) -> f b"
+    correctIndex: 0
+    hints:
+      - "The inner `fmap` lifts `a -> b` to `f2 a -> f2 b`; the outer lifts that again."
+      - "Nothing forces the two functors to be the same."
+    explanation: >-
+      `fmap . fmap` maps under two independent functors, e.g. `(fmap . fmap) (+1) [Just 1, Nothing]`
+      gives `[Just 2, Nothing]`. Option 2 is too specific; GHC infers the most general type.
+
+  - id: ghci-leaderboard-from-browse
+    topic: ghci-detective
+    title: "Build a Leaderboard Using Only `:browse Data.List`"
+    kind: write
+    difficulty: exam
+    examSignal: Discovering `sortOn`, `groupBy`, `zip3`-style tools closed-book
+    prompt: |
+      Implement `leaderboard :: [(String, Int)] -> [(Int, String, Int)]` producing
+      `(rank, name, score)` sorted by score descending, then name ascending. Ties share a rank
+      and the next rank skips (competition ranking: 1, 2, 2, 4). Use the GHCi pane to
+      `:browse Data.List` and `:doc Data.List.sortOn` instead of remembering signatures.
+    starterCode: |
+      module Leaderboard where
+
+      import Data.List (groupBy, sortOn)
+      import Data.Function (on)
+      import Data.Ord (Down (..))
+
+      leaderboard :: [(String, Int)] -> [(Int, String, Int)]
+      leaderboard = undefined
+    solutionCode: |
+      module Leaderboard where
+
+      import Data.List (groupBy, sortOn)
+      import Data.Function (on)
+      import Data.Ord (Down (..))
+
+      leaderboard :: [(String, Int)] -> [(Int, String, Int)]
+      leaderboard entries = concat (zipWith rankGroup starts groups)
+        where
+          sorted = sortOn (\(n, s) -> (Down s, n)) entries
+          groups = groupBy ((==) `on` snd) sorted
+          starts = scanl (+) 1 (map length groups)
+          rankGroup r g = [(r, n, s) | (n, s) <- g]
+    ghciSample: ":t groupBy ((==) `on` snd)"
+    hints:
+      - "`sortOn (\\(n, s) -> (Down s, n))` gives the display order."
+      - "`groupBy ((==) `on` snd)` groups equal adjacent scores; `scanl (+) 1 (map length groups)` gives each group's starting rank."
+    tests:
+      - name: "Competition ranking"
+        expr: "leaderboard [(\"ana\", 90), (\"bo\", 75), (\"cy\", 90), (\"di\", 60)]"
+        expected: "[(1, \"ana\", 90), (1, \"cy\", 90), (3, \"bo\", 75), (4, \"di\", 60)]"
+      - name: "Empty input"
+        expr: "leaderboard []"
+        expected: "[]"
+      - name: "All tied"
+        expr: "map (\\(r, _, _) -> r) (leaderboard [(\"z\", 1), (\"y\", 1), (\"x\", 1)])"
+        expected: "[1, 1, 1]"
+    explanation: >-
+      `sortOn` with a `Down` key, `groupBy` on the score, and `scanl` for running offsets are all
+      discoverable from `:browse Data.List`, `Data.Ord`, and `Data.Function` in under a minute.

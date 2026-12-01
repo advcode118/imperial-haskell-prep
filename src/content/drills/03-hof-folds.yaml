@@ -71,3 +71,232 @@ drills:
       `foldr (&&) True (False : rest)` expands immediately to `False && foldr (&&) True rest`,
       which short-circuits to `False` without inspecting `rest`. By contrast, `foldl'` (and
       `foldl`) can never return until it reaches `[]`, so it diverges on any infinite list.
+
+  - id: hof-scanr-predict
+    topic: hof-folds
+    title: Predict `scanr` with Subtraction
+    kind: predict
+    difficulty: core
+    examSignal: Associativity of folds and scans under a non-associative operator
+    prompt: "What does `expr` evaluate to?"
+    codeSnippet: |
+      expr :: [Int]
+      expr = scanr (-) 0 [1, 2, 3]
+    choices:
+      - "[0, 1, -1, -4]"
+      - "[2, -1, 3, 0]"
+      - "[-6, -5, -3, 0]"
+      - "[0, 3, -1, 2]"
+    correctIndex: 1
+    hints:
+      - "`scanr f z xs` lists `foldr f z` of every suffix, longest first, ending with `z`."
+      - "`foldr (-) 0 [3] = 3`, `foldr (-) 0 [2,3] = 2 - 3 = -1`."
+    explanation: >-
+      The suffixes are `[1,2,3]`, `[2,3]`, `[3]`, `[]`, folding to `1 - (2 - (3 - 0)) = 2`, `-1`, `3`
+      and `0`. Option 1 is `scanl (-) 0`-style thinking applied from the wrong end.
+
+  - id: hof-foldr-only
+    topic: hof-folds
+    title: "`map`, `filter`, `takeWhile`, `dropWhileEnd` — Using Only `foldr`"
+    kind: write
+    difficulty: exam
+    examSignal: Expressing list functions as folds; laziness on infinite lists
+    prompt: |
+      Define each function **using `foldr` and no explicit recursion**:
+
+      - `mapF :: (a -> b) -> [a] -> [b]`
+      - `filterF :: (a -> Bool) -> [a] -> [a]`
+      - `takeWhileF :: (a -> Bool) -> [a] -> [a]` — must work on infinite lists.
+      - `dropWhileEndF :: (a -> Bool) -> [a] -> [a]` — drops the longest suffix satisfying the predicate.
+    starterCode: |
+      module FoldrOnly where
+
+      mapF :: (a -> b) -> [a] -> [b]
+      mapF = undefined
+
+      filterF :: (a -> Bool) -> [a] -> [a]
+      filterF = undefined
+
+      takeWhileF :: (a -> Bool) -> [a] -> [a]
+      takeWhileF = undefined
+
+      dropWhileEndF :: (a -> Bool) -> [a] -> [a]
+      dropWhileEndF = undefined
+    solutionCode: |
+      module FoldrOnly where
+
+      mapF :: (a -> b) -> [a] -> [b]
+      mapF f = foldr (\x acc -> f x : acc) []
+
+      filterF :: (a -> Bool) -> [a] -> [a]
+      filterF p = foldr (\x acc -> if p x then x : acc else acc) []
+
+      takeWhileF :: (a -> Bool) -> [a] -> [a]
+      takeWhileF p = foldr (\x acc -> if p x then x : acc else []) []
+
+      dropWhileEndF :: (a -> Bool) -> [a] -> [a]
+      dropWhileEndF p = foldr (\x acc -> if p x && null acc then [] else x : acc) []
+    ghciSample: "takeWhileF (< 10) [1, 3 ..]"
+    hints:
+      - "`takeWhileF` returns `[]` without inspecting `acc` once the predicate fails — that is what makes it lazy."
+      - "For `dropWhileEndF`, `acc` is the already-processed suffix: drop `x` only if it satisfies `p` and nothing survives after it."
+    tests:
+      - name: "mapF and filterF"
+        expr: "(mapF (* 2) [1, 2, 3 :: Int], filterF odd [1 .. 10 :: Int])"
+        expected: "([2, 4, 6], [1, 3, 5, 7, 9])"
+      - name: "takeWhileF on an infinite list"
+        expr: "takeWhileF (< 10) ([1, 3 ..] :: [Int])"
+        expected: "[1, 3, 5, 7, 9]"
+      - name: "dropWhileEndF strips trailing spaces only"
+        expr: "dropWhileEndF (== ' ') \"  hi there   \""
+        expected: "\"  hi there\""
+      - name: "mapF agrees with map"
+        kind: quickcheck
+        expr: "\\xs -> mapF (+ 1) xs == map (+ 1) (xs :: [Int])"
+    explanation: >-
+      With `foldr`, the combining function decides whether to look at the rest. Ignoring `acc`
+      (as `takeWhileF` does) stops evaluation, which is why `foldr` works on infinite lists and
+      `foldl` never can.
+
+  - id: hof-rle-pipeline
+    topic: hof-folds
+    title: Run-Length Encoding as a Pipeline
+    kind: write
+    difficulty: core
+    examSignal: Point-free composition with `group`, `map`, `concatMap`, `replicate`
+    prompt: |
+      Implement `encode :: String -> [(Char, Int)]` and `decode :: [(Char, Int)] -> String` as
+      compositions of library functions (no explicit recursion). Then implement
+      `compressed :: String -> String` producing e.g. `"a3b1c2"` for `"aaabcc"`.
+    starterCode: |
+      module Rle where
+
+      import Data.List (group)
+
+      encode :: String -> [(Char, Int)]
+      encode = undefined
+
+      decode :: [(Char, Int)] -> String
+      decode = undefined
+
+      compressed :: String -> String
+      compressed = undefined
+    solutionCode: |
+      module Rle where
+
+      import Data.List (group)
+
+      encode :: String -> [(Char, Int)]
+      encode = map (\g -> (head g, length g)) . group
+
+      decode :: [(Char, Int)] -> String
+      decode = concatMap (\(c, n) -> replicate n c)
+
+      compressed :: String -> String
+      compressed = concatMap (\(c, n) -> c : show n) . encode
+    ghciSample: "encode \"aaabcc\""
+    hints:
+      - "`group` splits a list into runs of equal adjacent elements; each run is non-empty."
+      - "`decode` is `concatMap` over `uncurry (flip replicate)`."
+    tests:
+      - name: "encode"
+        expr: "encode \"aaabcc\""
+        expected: "[('a', 3), ('b', 1), ('c', 2)]"
+      - name: "compressed"
+        expr: "compressed \"aaabcc\""
+        expected: "\"a3b1c2\""
+      - name: "Empty string"
+        expr: "(encode \"\", decode [])"
+        expected: "([], \"\")"
+      - name: "decode . encode == id"
+        kind: quickcheck
+        expr: "\\s -> decode (encode s) == (s :: String)"
+    explanation: >-
+      `head` is safe here because `group` never yields an empty run; saying so in a comment is a
+      cheap way to show the marker you thought about partiality.
+
+  - id: hof-pointfree-mc
+    topic: hof-folds
+    title: Which Pipeline Is Equivalent?
+    kind: mc
+    difficulty: core
+    examSignal: Reading composition right-to-left under time pressure
+    prompt: |
+      Which expression is equivalent to `f xs = sum (map (^ 2) (filter odd xs))`?
+    choices:
+      - "f = sum . filter odd . map (^ 2)"
+      - "f = sum . map (^ 2) . filter odd"
+      - "f = filter odd . map (^ 2) . sum"
+      - "f = foldr (\\x acc -> x ^ 2 + acc) 0 . filter even"
+    correctIndex: 1
+    hints:
+      - "Composition applies the right-most function first."
+      - "Write the original inside-out: `filter` runs first, then `map`, then `sum`."
+    explanation: >-
+      `sum . map (^ 2) . filter odd` filters, then squares, then sums. Option 1 happens to agree on
+      integers (a square is odd iff its root is), but the question asks for the same pipeline;
+      option 2 is the faithful translation and the one a marker expects.
+
+  - id: hof-zipwith-refactor
+    topic: hof-folds
+    title: Refactor Pairwise Recursion into `zipWith`
+    kind: refactor
+    difficulty: core
+    examSignal: Idiomatic list processing; avoids `!!` and index arithmetic
+    prompt: |
+      The starter code works, but uses explicit recursion and `!!`. Refactor `diffs`,
+      `maxRise`, and `isSortedBy` using `zipWith`, `tail`/`drop 1`, `and`, and folds. Keep
+      behaviour identical (including on empty and singleton lists).
+    starterCode: |
+      module ZipWithRefactor where
+
+      diffs :: [Int] -> [Int]
+      diffs (x : y : rest) = (y - x) : diffs (y : rest)
+      diffs _              = []
+
+      maxRise :: [Int] -> Maybe Int
+      maxRise xs =
+        if length xs < 2
+          then Nothing
+          else Just (go 1 ((xs !! 1) - (xs !! 0)))
+        where
+          go i best
+            | i + 1 >= length xs = best
+            | otherwise = go (i + 1) (max best ((xs !! (i + 1)) - (xs !! i)))
+
+      isSortedBy :: (a -> a -> Bool) -> [a] -> Bool
+      isSortedBy le (x : y : rest) = le x y && isSortedBy le (y : rest)
+      isSortedBy _ _               = True
+    solutionCode: |
+      module ZipWithRefactor where
+
+      diffs :: [Int] -> [Int]
+      diffs xs = zipWith (-) (drop 1 xs) xs
+
+      maxRise :: [Int] -> Maybe Int
+      maxRise xs = case diffs xs of
+        [] -> Nothing
+        ds -> Just (maximum ds)
+
+      isSortedBy :: (a -> a -> Bool) -> [a] -> Bool
+      isSortedBy le xs = and (zipWith le xs (drop 1 xs))
+    ghciSample: "diffs [3, 7, 4, 10]"
+    hints:
+      - "`zipWith f (drop 1 xs) xs` pairs every element with its predecessor; `drop 1` is total, `tail` is not."
+      - "`maxRise` is just `maximum` of `diffs`, guarded against the empty case."
+    tests:
+      - name: "diffs"
+        expr: "diffs [3, 7, 4, 10]"
+        expected: "[4, -3, 6]"
+      - name: "maxRise on short lists"
+        expr: "(maxRise [], maxRise [5], maxRise [3, 7, 4, 10])"
+        expected: "(Nothing, Nothing, Just 6)"
+      - name: "isSortedBy"
+        expr: "(isSortedBy (<=) [1, 2, 2, 5 :: Int], isSortedBy (<) [1, 2, 2 :: Int], isSortedBy (<=) ([] :: [Int]))"
+        expected: "(True, False, True)"
+      - name: "maxRise agrees with brute force"
+        kind: quickcheck
+        expr: "\\xs -> maxRise xs == (if length xs < 2 then Nothing else Just (maximum [b - a | (a, b) <- zip xs (tail xs)]))"
+    explanation: >-
+      Every `!!` in the original is O(i), making `maxRise` O(n^2). `zipWith` over the list and its
+      `drop 1` expresses the pairwise relationship directly in O(n).

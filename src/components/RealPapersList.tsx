@@ -4,6 +4,7 @@ import type { ExamProgress } from '../lib/store';
 import { marksText, Stars } from './RealSpec';
 
 const ARCHIVE_URL = 'https://wp.doc.ic.ac.uk/ajf/haskell-tests/';
+const TESTED = REAL_PAPERS.filter((p) => p.parts.some((part) => part.tests.length > 0));
 const RECOMMENDED = REAL_PAPERS.find((p) => p.recommended);
 
 export function RealPapersList({ progress }: { progress: Record<string, ExamProgress> }) {
@@ -36,8 +37,9 @@ export function RealPapersList({ progress }: { progress: Record<string, ExamProg
             for those.
           </li>
           <li>
-            <strong>No tests yet:</strong> unofficial tests have not been added, and the author does
-            not publish solutions.
+            <strong>Unofficial tests:</strong> {TESTED.length} of the {REAL_PAPERS.length} papers have
+            tests so far. We wrote them for this site from the specifications; they are not the
+            author’s marking tests. The author does not publish solutions.
           </li>
           <li>
             The archive ends at 2025. The 2025/26 final (Sudoku) is not included. Difficulty stars
@@ -63,7 +65,10 @@ export function RealPapersList({ progress }: { progress: Record<string, ExamProg
                 <Stars stars={paper.stars} />{' '}
                 {paper.recommended && (
                   <span className="badge badge--accent">Recommended by staff</span>
-                )}
+                )}{' '}
+                <span className="badge">
+                  {TESTED.includes(paper) ? '● Unofficial tests' : '○ No tests yet'}
+                </span>
               </p>
               <p className="paper-overview">{paper.overview}</p>
               <ul className="real-paper-parts" aria-label={`${paper.year} parts and marks`}>

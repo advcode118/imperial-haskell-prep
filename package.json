@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check:content": "tsx scripts/check-content.ts",
     "check:haskell": "tsx scripts/check-haskell.ts",
+    "check:real-solutions": "tsx scripts/check-real-solutions.ts",
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm run check:content && npm run check:haskell && npm run build && npm run test:e2e"
   },

@@ -1,7 +1,8 @@
 import { devices, expect, test, type Page } from '@playwright/test';
-import { REAL_PAPERS, stubPdfs } from './real-papers';
+import { REAL_PAPERS, TESTED_PAPERS, stubPdfs } from './real-papers';
 
 const HEAPS = '#/exams/real-2013-binomial-heaps';
+const UNTESTED = '#/exams/real-2009-bdds';
 const PARTS = ['Part I', 'Part II', 'Part III', 'Part IV', 'Part V'];
 
 const pdf = (page: Page) => page.locator('iframe.real-spec-pdf');
@@ -16,6 +17,27 @@ const progress = (page: Page, id: string) =>
       }).exams?.[key],
     id,
   );
+
+/** Answers like play.haskell.org, passing every test unless its label starts with `failing`. */
+async function mockPlayground(page: Page, failing?: string) {
+  const runs: string[][] = [];
+  await page.route('https://play.haskell.org/submit', async (route) => {
+    const { code } = route.request().postDataJSON() as { code: string };
+    const names = [...code.matchAll(/^ {2}_ihpRun(?:Eq|QC) ("(?:[^"\\]|\\.)*")/gm)].map(
+      (m) => JSON.parse(m[1]!) as string,
+    );
+    runs.push(names);
+    const lines = names.map((n) =>
+      failing !== undefined && n.startsWith(failing) ? `##FAIL\t${n}\t1\t2` : `##PASS\t${n}`,
+    );
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ec: 0, ghcout: '', sout: [...lines, '##DONE', ''].join('\n'), serr: '', timesecs: 0.5 }),
+    });
+  });
+  return runs;
+}
 
 test.beforeEach(({ page }) => stubPdfs(page));
 
@@ -46,6 +68,9 @@ test('the exams page lists the 17 real papers in their own group', async ({ page
     );
   }
   await expect(group.getByText('Recommended by staff')).toHaveCount(1);
+  await expect(group.getByText('● Unofficial tests')).toHaveCount(TESTED_PAPERS.length);
+  await expect(group.getByText('○ No tests yet')).toHaveCount(17 - TESTED_PAPERS.length);
+  await expect(group).toContainText('they are not the author’s marking tests');
 });
 
 for (const [id, title, total, marks] of REAL_PAPERS) {
@@ -70,7 +95,12 @@ for (const [id, title, total, marks] of REAL_PAPERS) {
     const list = page.getByRole('region', { name: 'Parts and marks' });
     await expect(list.getByRole('heading', { level: 2 })).toHaveCount(marks.length);
     await expect(list).toContainText(`${total} marks`);
-    await expect(list.getByText('Tests not added yet')).toHaveCount(marks.length);
+    const tested = TESTED_PAPERS.includes(id);
+    await expect(list.getByText('Tests not added yet')).toHaveCount(tested ? 0 : marks.length);
+    await expect(list.getByRole('button', { name: /^Run Part \w+ tests \(\d+, unofficial\)$/ })).toHaveCount(
+      tested ? marks.length : 0,
+    );
+    await expect(list.getByText(/not the author’s marking tests/)).toHaveCount(tested ? 1 : 0);
     await expect(list).toContainText('The author does not publish solutions');
     await expect(page.getByRole('button', { name: /solution/i })).toHaveCount(0);
 
@@ -96,13 +126,48 @@ test('extra files are linked on the papers that use them', async ({ page }) => {
   }
 });
 
+for (const id of TESTED_PAPERS) {
+  test(`${id}: its unofficial tests run and are labelled as unofficial`, async ({ page }) => {
+    const [, , total, marks] = REAL_PAPERS.find((p) => p[0] === id)!;
+    const runs = await mockPlayground(page);
+    await page.goto(`#/exams/${id}`);
+    await expect(output(page)).toContainText('not the author’s marking tests');
+    await expect(page.getByText(`0 / ${total} marks · unofficial tests`)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Run Part I tests', exact: true }).click();
+    await expect(output(page)).toContainText(/✓ (\d+) \/ \1 tests passed/);
+    await expect(output(page)).toContainText('not the author’s marking tests');
+    expect((await progress(page, id))?.passedParts).toEqual(['part-1']);
+
+    await page.getByRole('button', { name: 'Run all parts' }).click();
+    await expect(page.getByText(`${total} / ${total} marks · unofficial tests`)).toBeVisible();
+    await expect(output(page)).not.toContainText('No tests added yet');
+    expect((await progress(page, id))?.passedParts).toEqual(marks.map((_, i) => `part-${i + 1}`));
+
+    expect(runs).toHaveLength(2);
+    const labels = new Set(runs[1]!.map((n) => /^\[(.*?)\]/.exec(n)?.[1]));
+    expect([...labels]).toEqual(PARTS.slice(0, marks.length));
+    expect(runs[1]!.length).toBeGreaterThan(runs[0]!.length);
+  });
+}
+
+test('a real paper’s part with a failing test is not marked as passed', async ({ page }) => {
+  await mockPlayground(page, '[Part II]');
+  await page.goto(HEAPS);
+  await page.getByRole('button', { name: 'Run all parts' }).click();
+  await expect(output(page)).toContainText('✕ Fail — [Part II]');
+  await expect(output(page)).toContainText('not the author’s marking tests');
+  await expect(page.getByText('7 / 25 marks · unofficial tests')).toBeVisible();
+  expect((await progress(page, 'real-2013-binomial-heaps'))?.passedParts).toEqual(['part-1', 'part-3']);
+});
+
 test('running a part or paper without tests sends nothing and marks nothing', async ({ page }) => {
   let requests = 0;
   await page.route('https://play.haskell.org/submit', async (route) => {
     requests++;
     await route.abort();
   });
-  await page.goto(HEAPS);
+  await page.goto(UNTESTED);
   await expect(page.getByText('25 marks · tests not added yet')).toBeVisible();
   await expect(output(page)).toContainText('No tests for this paper yet');
 
@@ -125,7 +190,7 @@ test('running a part or paper without tests sends nothing and marks nothing', as
     await expect(output(page)).not.toContainText(/tests passed|✓/);
   }
   expect(requests).toBe(0);
-  expect((await progress(page, 'real-2013-binomial-heaps'))?.passedParts ?? []).toEqual([]);
+  expect((await progress(page, 'real-2009-bdds'))?.passedParts ?? []).toEqual([]);
 });
 
 test('choosing a part shows it without moving the workbench', async ({ page }) => {
@@ -216,6 +281,12 @@ test.describe('on a phone', () => {
     const bar = (await nav.boundingBox())!;
     expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
 
+    await mockPlayground(page);
+    await page.locator('.mobile-run-bar').getByRole('button', { name: 'Run Part III tests' }).tap();
+    await expect(output(page)).toContainText(/✓ (\d+) \/ \1 tests passed/);
+
+    await page.goto(UNTESTED);
+    await page.getByRole('navigation', { name: 'Exam parts' }).getByRole('button', { name: /^Part III/ }).tap();
     await page.locator('.mobile-run-bar').getByRole('button', { name: 'Run Part III tests' }).tap();
     await expect(output(page)).toContainText('No tests for Part III yet');
   });

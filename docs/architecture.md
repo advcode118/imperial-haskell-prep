@@ -114,9 +114,15 @@ and progress goes in the same store under that id.
   instead (`src/components/RealSpec.tsx`).
 - **Tests.** A part may have `tests` and `extraImports`, in the same form as in a practice
   paper. A part without them says "tests not added yet"; running it sends nothing and
-  marks nothing as passed.
-- **Solutions.** There is no field for one. `check:haskell` only compiles the starter with
-  whatever tests exist, and `check:content` rejects solution keys and PDF files.
+  marks nothing as passed. The tests are ours, written from the specification, and the UI
+  says so next to every result. They compare order-free results after sorting, accept each
+  answer the specification allows, and check calculus numerically rather than by form.
+- **Solutions.** There is no field for one, and `check:content` rejects solution keys and
+  PDF files. `check:haskell` compiles each starter with its tests, and checks that every
+  test reports a result and that no part passes untouched. To check the tests against real
+  answers, keep those outside the repo and run
+  `PRIVATE_SOLUTIONS_DIR=<dir> npm run check:real-solutions` (add `-- --playground=2` to time
+  them on play.haskell.org too). CI never runs it.
 - **Clue solving (2023).** The author's module reads a 736 KB `thesaurus.txt`, which the
   playground doesn't have. The starter holds a 117-entry subset; the change log has the
   measurements behind that.

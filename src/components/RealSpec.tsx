@@ -29,6 +29,10 @@ export function Stars({ stars }: { stars: number }) {
   );
 }
 
+/** Said wherever the results of our tests for a real paper can be seen. */
+export const UNOFFICIAL_TESTS =
+  'These are unofficial tests, written for this site from the specification. They are not the author’s marking tests, so passing them does not guarantee the marks.';
+
 export function marksText(marks: number, bonus: number): string {
   if (bonus === 0) return marks === 0 ? 'no marks' : `${marks} mark${marks === 1 ? '' : 's'}`;
   return marks === 0 ? `${bonus} bonus` : `${marks} marks + ${bonus} bonus`;
@@ -125,6 +129,7 @@ export function RealSpec({
           </p>
           <p>{paper.overview}</p>
           {paper.note && <p>{paper.note}</p>}
+          {paper.parts.some((p) => p.tests.length > 0) && <p className="callout">{UNOFFICIAL_TESTS}</p>}
           {paper.resources.length > 0 && (
             <ul>
               {paper.resources.map((r) => (
@@ -146,9 +151,9 @@ export function RealSpec({
                 {part.tests.length === 0 ? (
                   <span className="badge">○ Tests not added yet</span>
                 ) : passed.has(part.id) ? (
-                  <span className="badge badge--good">✓ Passed</span>
+                  <span className="badge badge--good">✓ Passed unofficial tests</span>
                 ) : (
-                  <span className="badge">○ Not yet passed</span>
+                  <span className="badge">○ Unofficial tests not yet passed</span>
                 )}
               </div>
               <h2 id={`spec-${part.id}`} tabIndex={-1}>

@@ -17,6 +17,7 @@ const ROUTES: Array<{ name: string; hash: string; open?: string }> = [
   { name: 'Paper 6', hash: '#/exams/paper-6' },
   { name: 'Real paper', hash: '#/exams/real-2013-binomial-heaps' },
   { name: 'Real paper with parts open', hash: '#/exams/real-2020-hamts', open: 'Parts and marks' },
+  { name: 'Real paper with tests, parts open', hash: '#/exams/real-2023-clue-solving', open: 'Parts and marks' },
   { name: 'New Write Drill', hash: '#/drills/map-set/map-group-stable' },
   { name: 'New Predict Drill', hash: '#/drills/fam/fam-ziplist-predict' },
 ];

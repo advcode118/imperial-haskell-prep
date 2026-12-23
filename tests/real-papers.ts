@@ -21,6 +21,16 @@ export const REAL_PAPERS: Array<[id: string, title: string, total: number, parts
   ['real-2009-bdds', 'Binary Decision Diagrams', 25, ['10 marks', '7 marks', '6 marks', '2 marks']],
 ];
 
+/** The papers with unofficial tests so far. Every part of each has some. */
+export const TESTED_PAPERS = [
+  'real-2025-parsing',
+  'real-2024-symbolic-integration',
+  'real-2023-clue-solving',
+  'real-2022-supercombinators',
+  'real-2021-graph-colouring',
+  'real-2013-binomial-heaps',
+];
+
 /**
  * Tests never contact Imperial: a stub page stands in for each PDF. Headless
  * Chromium has no PDF viewer, so `viewer` decides what the browser reports.

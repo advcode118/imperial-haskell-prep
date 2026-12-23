@@ -3,7 +3,8 @@
 # PDFs into this file, and never add solutions. Starter code is in starters/<id>.hs.
 # `marks` counts towards totalMarks; `bonusMarks` are extra. `cappedFrom` is set where
 # the marks of the parts add up to more than the maximum.
-# A part with no `tests` is shown as "tests not added yet".
+# `tests` are our own unofficial ones, never the author's. A part without any is shown as
+# "tests not added yet".
 papers:
   - id: real-2025-parsing
     year: 2025
@@ -23,6 +24,46 @@ papers:
           - { name: "`checkTok`", marks: 2 }
           - { name: "`parseAtom`", marks: 2 }
           - { name: "`parseStmt`", marks: 4 }
+        tests:
+          - name: "checkTok drops a matching token"
+            expr: 'checkTok Plus [Plus, Nat 4, RBrace]'
+            expected: 'Right [Nat 4, RBrace]'
+          - name: "checkTok reports a different token"
+            expr: 'checkTok Plus [Minus, Nat 4, RBrace]'
+            expected: 'Left (Unexpected (Just Minus) Plus)'
+          - name: "checkTok reports an empty list"
+            expr: 'checkTok Semi []'
+            expected: 'Left (Unexpected Nothing Semi)'
+          - name: "checkTok compares the values inside tokens"
+            expr: '(checkTok (Nat 1) [Nat 2], checkTok (Nat 1) [Nat 1])'
+            expected: '(Left (Unexpected (Just (Nat 2)) (Nat 1)), Right [])'
+          - name: "parseAtom reads a variable"
+            expr: 'parseAtom atomToks1'
+            expected: 'Right ([Plus, Ident "y", RBrace], Var "x")'
+          - name: "parseAtom reads a number"
+            expr: 'parseAtom atomToks2'
+            expected: 'Right ([Plus, Ident "y", RBrace], Val 2)'
+          - name: "parseAtom reads a negative number"
+            expr: 'parseAtom atomToks3'
+            expected: 'Right ([Plus, Ident "y", RBrace], Val (-2))'
+          - name: "parseAtom reports other tokens and an empty list"
+            expr: '(parseAtom atomToks4, parseAtom [])'
+            expected: '(Left (ExprNotFound (Just Plus)), Left (ExprNotFound Nothing))'
+          - name: "parseAtom reports a minus with no number after it"
+            expr: '(parseAtom [Minus, Ident "y"], parseAtom [Minus])'
+            expected: '(Left (IntNotFound (Just (Ident "y"))), Left (IntNotFound Nothing))'
+          - name: "parseStmt reads assignments"
+            expr: '(parseStmt asgnToks1, parseStmt asgnToks2)'
+            expected: '(Right ([RBrace], Asgn "x" (Val 1)), Right ([], Asgn "x" (Var "y")))'
+          - name: "parseStmt reports a missing statement"
+            expr: '(parseStmt asgnToks3, parseStmt [])'
+            expected: '(Left (StmtNotFound (Just (Nat 4))), Left (StmtNotFound Nothing))'
+          - name: "parseStmt passes on an error from the expression"
+            expr: '(parseStmt asgnToks4, parseStmt [Ident "x", Eq, Minus])'
+            expected: '(Left (ExprNotFound (Just RBrace)), Left (IntNotFound Nothing))'
+          - name: "parseStmt rejects a missing = (either error is fine)"
+            expr: 'parseStmt asgnToks5 `elem` [Left (Unexpected (Just Times) Eq), Left (StmtNotFound (Just (Ident "x")))]'
+            expected: 'True'
       - id: part-2
         label: Part II
         title: "Expressions, blocks and programs"
@@ -33,6 +74,52 @@ papers:
           - { name: "`parseExpr`", marks: 3 }
           - { name: "`parseBlock`", marks: 4 }
           - { name: "`parse`", marks: 4 }
+        tests:
+          - name: "parseTerm reads one product"
+            expr: 'parseTerm termToks1'
+            expected: 'Right ([RBrace], Mul (Var "x") (Val 3))'
+          - name: "parseTerm is left-associative"
+            expr: 'parseTerm termToks2'
+            expected: 'Right ([], Mul (Mul (Var "x") (Var "y")) (Val 2))'
+          - name: "parseTerm stops at a plus"
+            expr: 'parseTerm [Nat 2, Plus, Nat 3]'
+            expected: 'Right ([Plus, Nat 3], Val 2)'
+          - name: "parseTerm reports a missing atom"
+            expr: '(parseTerm termToks3, parseTerm termToks4)'
+            expected: '(Left (ExprNotFound (Just Semi)), Left (ExprNotFound Nothing))'
+          - name: "parseExpr is left-associative"
+            expr: 'parseExpr [Nat 1, Plus, Nat 2, Plus, Nat 3, Semi]'
+            expected: 'Right ([Semi], Add (Add (Val 1) (Val 2)) (Val 3))'
+          - name: "parseExpr binds * tighter than +"
+            expr: 'parseExpr [Nat 1, Times, Ident "a", Plus, Nat 2, Times, Minus, Nat 3]'
+            expected: 'Right ([], Add (Mul (Val 1) (Var "a")) (Mul (Val 2) (Val (-3))))'
+          - name: "parseExpr reports a missing term"
+            expr: '(parseExpr [Nat 1, Plus], parseExpr [Nat 1, Plus, Times])'
+            expected: '(Left (ExprNotFound Nothing), Left (ExprNotFound (Just Times)))'
+          - name: "parseBlock reads one or more statements"
+            expr: '(parseBlock blockToks1, parseBlock blockToks2)'
+            expected: '(Right ([], [Asgn "y" (Var "x")]), Right ([], [Asgn "x" (Val 4), Asgn "y" (Var "x")]))'
+          - name: "parseBlock keeps the order and leaves the rest"
+            expr: 'parseBlock (blockToks5 ++ blockToks5 ++ blockToks1 ++ [RBrace, Semi])'
+            expected: 'Right ([RBrace, Semi], [Asgn "x" (Val 4), Asgn "x" (Val 4), Asgn "y" (Var "x")])'
+          - name: "parseBlock reports a bad expression and a trailing semicolon"
+            expr: '(parseBlock blockToks3, parseBlock blockToks5)'
+            expected: '(Left (ExprNotFound (Just RParen)), Left (StmtNotFound Nothing))'
+          - name: "parseBlock rejects a bare expression (either error is fine)"
+            expr: 'parseBlock blockToks4 `elem` [Left (Unexpected (Just Times) Eq), Left (StmtNotFound (Just (Ident "x")))]'
+            expected: 'True'
+          - name: "parse reads whole programs"
+            expr: '(parse progStr1, parse progStr2)'
+            expected: '(Right [Asgn "res1" (Val 0)], Right [Asgn "v1" (Val 1), Asgn "v2" (Val 2), Asgn "res1" (Add (Var "v1") (Mul (Var "v2") (Val 3)))])'
+          - name: "parse passes on tokeniser errors"
+            expr: 'parse progStr3'
+            expected: 'Left (BadChar ''?'')'
+          - name: "parse passes on parser errors"
+            expr: '(parse progStr4, parse progStr5, parse "x=")'
+            expected: '(Left (StmtNotFound (Just (Nat 4))), Left (ExprNotFound (Just LBrace)), Left (ExprNotFound Nothing))'
+          - name: "parse reports unparsed input"
+            expr: 'parse progStr6'
+            expected: 'Left (UnparsedInput [Ident "res1", Eq, Nat 2])'
       - id: part-3
         label: Part III
         title: "Brackets and loops"
@@ -41,6 +128,34 @@ papers:
         questions:
           - { name: "`parseAtom` (brackets)", marks: 2 }
           - { name: "`parseStmt` (while loops)", marks: 5 }
+        tests:
+          - name: "parseAtom reads brackets"
+            expr: '(parseAtom parenToks1, parseAtom parenToks2)'
+            expected: '(Right ([], Var "x"), Right ([], Mul (Var "x") (Var "y")))'
+          - name: "brackets override precedence"
+            expr: '(parseExpr parenToks3, parseExpr [LParen, Nat 1, Plus, Nat 2, RParen, Times, Nat 3])'
+            expected: '(Right ([], Mul (Var "x") (Add (Val 2) (Var "y"))), Right ([], Mul (Add (Val 1) (Val 2)) (Val 3)))'
+          - name: "brackets nest"
+            expr: 'parse "x = ((1 + (2)) * (y))"'
+            expected: 'Right [Asgn "x" (Mul (Add (Val 1) (Val 2)) (Var "y"))]'
+          - name: "errors inside and after brackets"
+            expr: '(parseExpr parenToks4, parseExpr parenToks5, parse "x=(1; y=2")'
+            expected: '(Left (ExprNotFound (Just RParen)), Left (Unexpected Nothing RParen), Left (Unexpected (Just Semi) RParen))'
+          - name: "parse reads the factorial program"
+            expr: 'parse fact'
+            expected: 'factParse'
+          - name: "while loops nest"
+            expr: 'parse "while a + 1 {while b {x = 1}; y = 2}"'
+            expected: 'Right [While (Add (Var "a") (Val 1)) [While (Var "b") [Asgn "x" (Val 1)], Asgn "y" (Val 2)]]'
+          - name: "a loop needs braces and a non-empty body"
+            expr: '(parse badFact1, parse badFact2)'
+            expected: '(Left (Unexpected (Just LParen) LBrace), Left (StmtNotFound (Just RBrace)))'
+          - name: "a loop must be closed"
+            expr: '(parse badFact3, parse "while x {y = 1")'
+            expected: '(Left (Unexpected (Just (Ident "acc")) RBrace), Left (Unexpected Nothing RBrace))'
+          - name: "a loop needs a condition"
+            expr: 'parse "while {x = 1}"'
+            expected: 'Left (ExprNotFound (Just LBrace))'
   - id: real-2024-symbolic-integration
     year: 2024
     title: "Symbolic Integration"
@@ -60,6 +175,43 @@ papers:
           - { name: "`sumP` and `prodP`", marks: 1 }
           - { name: "`diffT` and `intT`", marks: 3 }
           - { name: "`diffP` and `intP`", marks: 1 }
+        tests:
+          - name: "addP adds matching powers"
+            expr: '[t | t <- addP p2 p2, fst t /= 0]'
+            expected: '[(2, 1)]'
+          - name: "addP merges in decreasing powers"
+            expr: '[[t | t <- addP p3 p4, fst t /= 0], [t | t <- addP p4 p5, fst t /= 0]]'
+            expected: '[[(2, 2), (1, 1), (-2, 0)], [(2, 3), (2, 1), (-1, 0)]]'
+          - name: "addP with zero changes nothing"
+            expr: '[t | t <- addP p5 [(0, 0)], fst t /= 0]'
+            expected: 'p5'
+          - name: "addP never gives an empty polynomial"
+            expr: 'let r = addP p2 [(-1, 1)] in (null r, all ((== 0) . fst) r)'
+            expected: '(False, True)'
+          - name: "mulP multiplies out and collects"
+            expr: '[t | t <- mulP p3 p4, fst t /= 0]'
+            expected: '[(8, 3), (-18, 2), (13, 1), (-3, 0)]'
+          - name: "mulP cancels terms"
+            expr: '[t | t <- mulP [(1, 1), (1, 0)] [(1, 1), (-1, 0)], fst t /= 0]'
+            expected: '[(1, 2), (-1, 0)]'
+          - name: "sumP adds a list"
+            expr: '[t | t <- sumP [p1, p2, p3, p4, p5], fst t /= 0]'
+            expected: '[(2, 3), (2, 2), (5, 0)]'
+          - name: "prodP multiplies a list"
+            expr: '[[t | t <- prodP [p3, p5], fst t /= 0], [t | t <- prodP [p2, p2, p1], fst t /= 0]]'
+            expected: '[[(4, 5), (-6, 4), (-2, 3), (10, 2), (-8, 1), (2, 0)], [(5, 2)]]'
+          - name: "diffT on a constant and a power"
+            expr: '(diffT (1, 0), diffT (2, 3), diffT (1/2, 1))'
+            expected: '((0, 0), (6, 2), (1/2, 0))'
+          - name: "intT on a constant and a power"
+            expr: '(intT (1, 0), intT (2, 3))'
+            expected: '((1, 1), (1/2, 4))'
+          - name: "diffP differentiates each term"
+            expr: '[[t | t <- diffP p3, fst t /= 0], [t | t <- diffP p5, fst t /= 0]]'
+            expected: '[[(4, 1), (-3, 0)], [(6, 2), (-2, 0)]]'
+          - name: "intP integrates each term"
+            expr: '[t | t <- intP p3, fst t /= 0]'
+            expected: '[(2/3, 3), (-3/2, 2), (1, 1)]'
       - id: part-2
         label: Part II
         title: "Differentiating expressions"
@@ -67,6 +219,25 @@ papers:
         summary: "Differentiate sums, products, powers and logarithms."
         questions:
           - { name: "`diffE`", marks: 7 }
+        tests:
+          - name: "polynomials and sums: wrong slope at x ="
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = [v | v <- [2, 2.5, 3 :: Double], not (near (ev (diffE a) v) (slope a v))] } in map wrong [e1, e3, e5, e6]'
+            expected: '[[], [], [], []]'
+          - name: "products: wrong slope at x ="
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = [v | v <- [2, 2.5, 3 :: Double], not (near (ev (diffE a) v) (slope a v))] } in map wrong [e7, e10]'
+            expected: '[[], []]'
+          - name: "powers of x: wrong slope at x ="
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = [v | v <- [2, 2.5, 3 :: Double], not (near (ev (diffE a) v) (slope a v))] } in map wrong [e9, Pow x (1/2), Pow x 3]'
+            expected: '[[], [], []]'
+          - name: "powers use the chain rule: wrong slope at x ="
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = [v | v <- [2, 2.5, 3 :: Double], not (near (ev (diffE a) v) (slope a v))] } in map wrong [Pow e3 (3/2), Pow e5 (-2)]'
+            expected: '[[], []]'
+          - name: "logarithms use the chain rule: wrong slope at x ="
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = [v | v <- [2, 2.5, 3 :: Double], not (near (ev (diffE a) v) (slope a v))] } in map wrong [e8, Log e3, Log (Log (P [(1, 1), (2, 0)]))]'
+            expected: '[[], [], []]'
+          - name: "combined expressions: wrong slope at x ="
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = [v | v <- [2, 2.5, 3 :: Double], not (near (ev (diffE a) v) (slope a v))] } in map wrong [e11, e12, e13, e14, e15, e16]'
+            expected: '[[], [], [], [], [], []]'
       - id: part-3
         label: Part III
         title: "Integrating expressions"
@@ -74,6 +245,34 @@ papers:
         summary: "Integrate what you can, including by reversing the chain rule, and return Nothing otherwise."
         questions:
           - { name: "`intE`", marks: 10 }
+        tests:
+          - name: "polynomials"
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = case intE a of { Nothing -> ["no integral found"]; Just i -> ["wrong at x = " ++ show v | v <- [2, 2.5, 3 :: Double], not (near (slope i v) (ev a v))] } } in map wrong [e2, e3]'
+            expected: '[[], []]'
+          - name: "sums and constant factors, on either side"
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = case intE a of { Nothing -> ["no integral found"]; Just i -> ["wrong at x = " ++ show v | v <- [2, 2.5, 3 :: Double], not (near (slope i v) (ev a v))] } } in map wrong [e6, e7, Mul e5 e1]'
+            expected: '[[], [], []]'
+          - name: "log x and powers of x"
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = case intE a of { Nothing -> ["no integral found"]; Just i -> ["wrong at x = " ++ show v | v <- [2, 2.5, 3 :: Double], not (near (slope i v) (ev a v))] } } in map wrong [e8, e9, Pow x (1/2)]'
+            expected: '[[], [], []]'
+          - name: "a function times its own derivative"
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = case intE a of { Nothing -> ["no integral found"]; Just i -> ["wrong at x = " ++ show v | v <- [2, 2.5, 3 :: Double], not (near (slope i v) (ev a v))] } } in map wrong [e10, e11]'
+            expected: '[[], []]'
+          - name: "reversed chain rule, in both orders"
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = case intE a of { Nothing -> ["no integral found"]; Just i -> ["wrong at x = " ++ show v | v <- [2, 2.5, 3 :: Double], not (near (slope i v) (ev a v))] } } in map wrong [e12, e13, Mul (Log e3) e4]'
+            expected: '[[], [], []]'
+          - name: "reversed chain rule giving a logarithm"
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = case intE a of { Nothing -> ["no integral found"]; Just i -> ["wrong at x = " ++ show v | v <- [2, 2.5, 3 :: Double], not (near (slope i v) (ev a v))] } } in map wrong [Mul e4 (Pow e3 (-1))]'
+            expected: '[[]]'
+          - name: "reversed chain rule, out by a constant factor"
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = case intE a of { Nothing -> ["no integral found"]; Just i -> ["wrong at x = " ++ show v | v <- [2, 2.5, 3 :: Double], not (near (slope i v) (ev a v))] } } in map wrong [e14, e15, Mul x (Pow (P [(1, 2), (1, 0)]) (1/2))]'
+            expected: '[[], [], []]'
+          - name: "each part of a sum is integrated"
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = case intE a of { Nothing -> ["no integral found"]; Just i -> ["wrong at x = " ++ show v | v <- [2, 2.5, 3 :: Double], not (near (slope i v) (ev a v))] } } in map wrong [Add e8 (Mul e1 e12)]'
+            expected: '[[]]'
+          - name: "e16: Nothing, or a correct integral"
+            expr: 'let { ev (P p) v = sum [fromRational c * v ^ n | (c, n) <- p]; ev (Add a b) v = ev a v + ev b v; ev (Mul a b) v = ev a v * ev b v; ev (Pow a r) v = ev a v ** fromRational r; ev (Log a) v = log (ev a v); slope a v = (ev a (v + 1e-4) - ev a (v - 1e-4)) / 2e-4; near a b = abs (a - b) <= 1e-4 * (1 + abs b); wrong a = case intE a of { Nothing -> []; Just i -> ["wrong at x = " ++ show v | v <- [2, 2.5, 3 :: Double], not (near (slope i v) (ev a v))] } } in map wrong [e16]'
+            expected: '[[]]'
   - id: real-2023-clue-solving
     year: 2023
     title: "Cryptic Clue Solving"
@@ -82,7 +281,7 @@ papers:
     pageUrl: https://wp.doc.ic.ac.uk/ajf/cluesolving/
     pdfUrl: https://www.doc.ic.ac.uk/~ajf/haskelltests/cluesolving/spec.pdf
     overview: "Parse crossword clues into wordplay trees and solve them with a thesaurus."
-    note: "Part IV carries no marks. The editor has a small subset of the thesaurus, enough for the 24 sample clues and the examples in the PDF."
+    note: "Part IV carries no marks. The editor has a small subset of the thesaurus, enough for the 24 sample clues and the examples in the PDF. The PDF gives 72 parses for clue 16, but its written rules give 45, so no test here checks that number."
     resources:
       - label: "Full thesaurus (736 KB text file)"
         url: https://www.doc.ic.ac.uk/~ajf/haskelltests/cluesolving/thesaurus.txt
@@ -97,6 +296,29 @@ papers:
           - { name: "`split2`", marks: 2 }
           - { name: "`split3`", marks: 2 }
           - { name: "`uninsert`", marks: 2 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "cleanUp removes punctuation and capitals"
+            expr: 'map (unwords . words . cleanUp) ["half-baked", "Haskell - everyone''s favourite language!", "Goddess? Some mother, anyway"]'
+            expected: '["halfbaked", "haskell everyones favourite language", "goddess some mother anyway"]'
+          - name: "split2 gives every pair, in any order"
+            expr: 'IHPL.sort (split2 [1, 2, 3, 4 :: Int])'
+            expected: '[([1], [2, 3, 4]), ([1, 2], [3, 4]), ([1, 2, 3], [4])]'
+          - name: "split2 needs at least two elements"
+            expr: '(split2 "", split2 "a", split2 "ab")'
+            expected: '([], [], [("a", "b")])'
+          - name: "split3 gives every triple, in any order"
+            expr: 'IHPL.sort (split3 "abcd")'
+            expected: '[("a", "", "bcd"), ("a", "b", "cd"), ("a", "bc", "d"), ("ab", "", "cd"), ("ab", "c", "d"), ("abc", "", "d")]'
+          - name: "split3 on short lists"
+            expr: '(split3 "a", split3 "ab")'
+            expected: '([], [("a", "", "b")])'
+          - name: "uninsert gives every pair, in any order"
+            expr: 'IHPL.sort (uninsert "abcde")'
+            expected: '[("b", "acde"), ("bc", "ade"), ("bcd", "ae"), ("c", "abde"), ("cd", "abe"), ("d", "abce")]'
+          - name: "uninsert needs at least three elements"
+            expr: '(uninsert [1, 2 :: Int], uninsert [1, 2, 3 :: Int])'
+            expected: '([], [([2], [1, 3])])'
       - id: part-2
         label: Part II
         title: "Evaluation"
@@ -105,6 +327,38 @@ papers:
         questions:
           - { name: "`matches`", marks: 7 }
           - { name: "`evaluate`", marks: 3 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "matches: synonyms"
+            expr: '(matches "road" (Synonym "street"), matches "road" (Synonym "apricot"))'
+            expected: '(True, False)'
+          - name: "matches: anagrams need exactly the same letters"
+            expr: 'map (`matches` Anagram ["new"] "toaster") ["rotates", "toaster", "roaster", "toasters"]'
+            expected: '[True, True, False, False]'
+          - name: "matches: reversals"
+            expr: 'map (`matches` Reversal ["returning"] (Synonym "nappy")) ["repaid", "diaper"]'
+            expected: '[True, False]'
+          - name: "matches: the first argument is inserted into the second"
+            expr: '(matches "amnesty" (Insertion ["ringing"] (Synonym "home") (Synonym "girl")), matches "amnesty" (Insertion ["ringing"] (Synonym "girl") (Synonym "home")))'
+            expected: '(True, False)'
+          - name: "matches: charades keep their order"
+            expr: '(matches "cabin" (Charade [] (Synonym "taxi") (Synonym "home")), matches "cabin" (Charade [] (Synonym "home") (Synonym "taxi")))'
+            expected: '(True, False)'
+          - name: "matches: example answers that should match (wrong indexes)"
+            expr: '[i | (i, ok) <- zip [0 :: Int ..] (zipWith matches (map fst strings) trees), not ok]'
+            expected: '[]'
+          - name: "matches: example answers that should not match (wrong indexes)"
+            expr: '[i | (i, ok) <- zip [0 :: Int ..] (zipWith matches (map snd strings) trees), ok]'
+            expected: '[]'
+          - name: "evaluate: only the anagram solves the toaster clue"
+            expr: 'map (flip evaluate 7) figParses'
+            expected: '[[], [], ["rotates"], []]'
+          - name: "evaluate: answers must have the right length"
+            expr: '(evaluate (figParses !! 2) 6, evaluate (figParses !! 2) 7)'
+            expected: '([], ["rotates"])'
+          - name: "evaluate: the example parses of the first 19 clues"
+            expr: 'map IHPL.sort (zipWith evaluate parses enumerations)'
+            expected: '["concern", "problem"] : map (: []) (words "rotates redshank master edam repaid amnesty remainder sustain loire cabin snappy fremantle nasty rotate inapt kensington defiant speed")'
       - id: part-3
         label: Part III
         title: "Clue parsing"
@@ -114,6 +368,44 @@ papers:
           - { name: "five wordplay parsers", marks: 9 }
           - { name: "`parseClueText`", marks: 3 }
           - { name: "`solve`", marks: 1 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "parseSynonym"
+            expr: 'map (parseSynonym . words) ["great", "at home", "triangular mollusc"]'
+            expected: '[[Synonym "great"], [Synonym "at home"], []]'
+          - name: "parseAnagram: indicator on either side"
+            expr: 'map (parseAnagram . words) ["mixed bag", "bag mixed", "changed the car", "fruit cake"]'
+            expected: '[[Anagram ["mixed"] "bag"], [Anagram ["mixed"] "bag"], [Anagram ["changed"] "thecar"], []]'
+          - name: "parseReversal: indicator on either side"
+            expr: 'map (parseReversal . words) ["go backwards", "backwards go", "mixed bag"]'
+            expected: '[[Reversal ["backwards"] (Synonym "go")], [Reversal ["backwards"] (Synonym "go")], []]'
+          - name: "parseInsertion: insertions and envelopes"
+            expr: 'map (parseInsertion . words) ["back in business", "work around town", "back pain"]'
+            expected: '[[Insertion ["in"] (Synonym "back") (Synonym "business")], [Insertion ["around"] (Synonym "town") (Synonym "work")], []]'
+          - name: "parseCharade: with and without an indicator"
+            expr: 'map (IHPL.sort . parseCharade . words) ["stop go", "stop and go"]'
+            expected: 'map IHPL.sort [[Charade [] (Synonym "stop") (Synonym "go")], [Charade ["and"] (Synonym "stop") (Synonym "go"), Charade [] (Synonym "stop") (Charade [] (Synonym "and") (Synonym "go")), Charade [] (Charade [] (Synonym "stop") (Synonym "and")) (Synonym "go")]]'
+          - name: "parseCharade: after swaps the arguments"
+            expr: 'Charade ["after"] (Synonym "stop") (Synonym "go") `elem` parseCharade (words "go after stop")'
+            expected: 'True'
+          - name: "arguments are parsed recursively"
+            expr: '(IHPL.sort (parseReversal (words "back at home")), IHPL.sort (parseInsertion (words "was back in time")))'
+            expected: '(IHPL.sort [Reversal ["back"] (Synonym "at home"), Reversal ["back"] (Charade [] (Synonym "at") (Synonym "home"))], IHPL.sort [Insertion ["in"] (Reversal ["back"] (Synonym "was")) (Synonym "time"), Insertion ["in"] (Charade [] (Synonym "was") (Synonym "back")) (Synonym "time")])'
+          - name: "parseClue: every parse of clue 0"
+            expr: 'IHPL.sort (parseClue (clues !! 0))'
+            expected: '[(["business"], [], Synonym "worry"), (["worry"], [], Synonym "business")]'
+          - name: "parseClue: every parse of clue 1"
+            expr: 'IHPL.sort (parseClue (clues !! 1))'
+            expected: 'IHPL.sort figParses'
+          - name: "parseClue: finds both useful parses of clue 16"
+            expr: 'map (`elem` parseClue (clues !! 16)) [(["palace"], ["for"], Insertion ["in"] (Synonym "carol") (Charade [] (Synonym "county") (Synonym "working"))), (["palace"], ["for"], Charade [] (Insertion ["in"] (Synonym "carol") (Synonym "county")) (Synonym "working"))]'
+            expected: '[True, True]'
+          - name: "solve: clue, parse and answer"
+            expr: 'solve (clues !! 1)'
+            expected: '[(("New toaster revolves", 7), (["revolves"], [], Anagram ["new"] "toaster"), "rotates")]'
+          - name: "solve: the first 19 clues"
+            expr: 'map IHPL.sort (solveAll 19)'
+            expected: '["concern", "problem"] : map (: []) (words "rotates redshank master edam repaid amnesty remainder sustain loire cabin snappy fremantle nasty rotate inapt kensington defiant speed")'
       - id: part-4
         label: Part IV
         title: "Hidden words"
@@ -121,6 +413,17 @@ papers:
         summary: "Optional: support answers hidden inside the clue text."
         questions:
           - { name: "hidden words", marks: 0 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "matches: a word strictly inside one word"
+            expr: 'map (`matches` HiddenWord ["from"] "gillingham") ["ling", "ham", "gill"]'
+            expected: '[True, False, False]'
+          - name: "matches: must span every word"
+            expr: '(matches "large" (HiddenWord ["in"] "molecular genetics"), matches "cula" (HiddenWord ["in"] "molecular genetics"), matches "ham" (HiddenWord ["from"] "gillingham town"))'
+            expected: '(True, False, False)'
+          - name: "solve: clues 19 to 23"
+            expr: 'map (IHPL.nub . map getSol . solve) (drop 19 clues)'
+            expected: '[["ling"], ["edward"], ["hera"], ["large"], ["tofu"]]'
   - id: real-2022-supercombinators
     year: 2022
     title: "Supercombinators"
@@ -139,6 +442,22 @@ papers:
           - { name: "`isFun`", marks: 1 }
           - { name: "`splitDefs`", marks: 2 }
           - { name: "`topLevelFunctions`", marks: 2 }
+        tests:
+          - name: "isFun"
+            expr: 'map isFun [e2, e5, e6, 3, e8]'
+            expected: '[False, True, False, False, True]'
+          - name: "splitDefs separates functions from variables"
+            expr: 'let { Let bs _ = e4 } in splitDefs bs'
+            expected: '([("g", Fun ["y"] (y + x))], [("x", 3)])'
+          - name: "splitDefs keeps the order"
+            expr: 'let { (fs, vs) = splitDefs [("a", 1), ("b", e5), ("c", x), ("d", e8)] } in (map fst fs, map fst vs)'
+            expected: '(["b", "d"], ["a", "c"])'
+          - name: "topLevelFunctions counts the outermost let only"
+            expr: 'map topLevelFunctions [e4, e12, e20, e13, e18]'
+            expected: '[1, 2, 0, 0, 0]'
+          - name: "topLevelFunctions is 0 without a let"
+            expr: 'map topLevelFunctions [e5, e15]'
+            expected: '[0, 0]'
       - id: part-2
         label: Part II
         title: "Free variables"
@@ -147,6 +466,29 @@ papers:
         questions:
           - { name: "`unionAll`", marks: 2 }
           - { name: "`freeVars`", marks: 7 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "unionAll removes duplicates, in any order"
+            expr: 'IHPL.sort (unionAll [[2, 5], [4, 2], [5, 1 :: Int]])'
+            expected: '[1, 2, 4, 5]'
+          - name: "unionAll on empty lists"
+            expr: '(unionAll ([] :: [[Int]]), unionAll [[], [3 :: Int], []])'
+            expected: '([], [3])'
+          - name: "freeVars: constants, variables and primitives"
+            expr: 'map freeVars [3, x, add]'
+            expected: '[[], ["x"], []]'
+          - name: "freeVars: applications, without duplicates"
+            expr: 'map (IHPL.sort . freeVars) [e7, x + x, App f [y, x * y]]'
+            expected: '[["z"], ["x"], ["f", "x", "y"]]'
+          - name: "freeVars: parameters are bound in a function"
+            expr: 'map (IHPL.sort . freeVars) [e5, e8]'
+            expected: '[[], ["y", "z"]]'
+          - name: "freeVars: let-bound names are not free"
+            expr: 'map (IHPL.sort . freeVars) [e9, e10, e11]'
+            expected: '[["x"], ["y", "z"], ["x", "z"]]'
+          - name: "freeVars: definitions can refer to each other"
+            expr: 'map freeVars [e3, e12, e19, e20]'
+            expected: '[[], [], [], []]'
       - id: part-3
         label: Part III
         title: "Lambda lifting"
@@ -156,6 +498,47 @@ papers:
           - { name: "`buildFVMap`", marks: 6 }
           - { name: "`modifyFunctions`", marks: 6 }
           - { name: "`lift`", marks: 4 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "buildFVMap: a nested function"
+            expr: 'IHPL.sort [(k, IHPL.sort vs) | (k, vs) <- buildFVMap (e1)]'
+            expected: '[("f", []), ("g", ["x"])]'
+          - name: "buildFVMap: a variable from the same let is free"
+            expr: 'IHPL.sort [(k, IHPL.sort vs) | (k, vs) <- buildFVMap (e4)]'
+            expected: '[("g", ["x"])]'
+          - name: "buildFVMap: functions in one let share their free variables"
+            expr: 'IHPL.sort [(k, IHPL.sort vs) | (k, vs) <- buildFVMap (e19)]'
+            expected: '[("f", ["y", "z"]), ("g", ["y", "z"])]'
+          - name: "buildFVMap: looks inside every kind of expression"
+            expr: 'map (IHPL.sort . map fst . buildFVMap) [e13, e15, e16, e20]'
+            expected: '[["g", "h"], ["g", "h"], ["f1", "g", "h"], []]'
+          - name: "buildFVMap: free variables pass up through nested functions"
+            expr: 'IHPL.sort [(k, IHPL.sort vs) | (k, vs) <- buildFVMap (Let [("a", Fun ["p"] (Let [("b", Fun ["q"] (x + Var "q" * Var "p"))] (App (Var "b") [1])))] (App (Var "a") [2]))]'
+            expected: '[("a", ["x"]), ("b", ["p", "x"])]'
+          - name: "modifyFunctions: renames and adds parameters"
+            expr: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in go (modifyFunctions [("f", []), ("g", ["x"])] e1)'
+            expected: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in go (e1'''')'
+          - name: "modifyFunctions: changes calls inside function bodies"
+            expr: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in go (modifyFunctions [("f", ["y", "z"]), ("g", ["y", "z"])] e19)'
+            expected: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in go (Let [("y", 1)] (Let [("z", 1), ("$f", Fun ["y", "z", "x"] (App ite [App leq [x, y], y, App (Var "$g") [y, z, x]])), ("$g", Fun ["y", "z", "x"] (x * App (Var "$f") [y, z, x - z]))] (App (Var "$f") [y, z, 6])))'
+          - name: "lift: moves functions out and drops empty lets"
+            expr: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in go (lift e1'''')'
+            expected: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in go (e1'')'
+          - name: "lambdaLift: e2 and e4"
+            expr: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in map (go . lambdaLift) [e2, e4]'
+            expected: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in map go [e2'', e4'']'
+          - name: "lambdaLift: e12 to e16"
+            expr: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in map (go . lambdaLift) [e12, e13, e14, e15, e16]'
+            expected: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in map go [e12'', e13'', e14'', e15'', e16'']'
+          - name: "lambdaLift: e18 and e19, added parameters in alphabetical order"
+            expr: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in map (go . lambdaLift) [e18, e19]'
+            expected: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in map go [e18'', e19'']'
+          - name: "lambdaLift: a function nested in a function"
+            expr: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in go (lambdaLift (Let [("a", Fun ["p"] (Let [("b", Fun ["q"] (x + Var "q" * Var "p"))] (App (Var "b") [1])))] (App (Var "a") [2])))'
+            expected: 'let { go (App a bs) = case (go a, map go bs) of { (App c cs, ds) -> App c (cs ++ ds); (c, []) -> c; (c, ds) -> App c ds }; go (Fun as b) = Fun as (go b); go (Let bs b) = Let (IHPL.sortOn fst [(v, go d) | (v, d) <- bs]) (go b); go d = d } in go (Let [("$a", Fun ["x", "p"] (App (Var "$b") [Var "p", x, 1])), ("$b", Fun ["p", "x", "q"] (x + Var "q" * Var "p"))] (App (Var "$a") [x, 2]))'
+          - name: "lambdaLift: nothing to lift, nothing changed"
+            expr: 'map lambdaLift [e20, e21, e7]'
+            expected: '[e20, e21, e7]'
   - id: real-2021-graph-colouring
     year: 2021
     title: "Graph Colouring and Register Allocation"
@@ -176,6 +559,29 @@ papers:
           - { name: "`degrees`", marks: 3 }
           - { name: "`neighbours`", marks: 3 }
           - { name: "`removeNode`", marks: 3 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "count"
+            expr: '(count ''a'' "b", count 3 [2, 4, 1, 3, 2, 3, 3 :: Int], count ''x'' "")'
+            expected: '(0, 3, 0)'
+          - name: "degrees of the example graphs"
+            expr: '(IHPL.sort (degrees fig1Left), IHPL.sort (degrees fig1Middle))'
+            expected: '([(1, 2), (2, 2), (3, 2), (4, 2)], [(1, 3), (2, 2), (3, 2), (4, 3)])'
+          - name: "degrees includes nodes with no edges"
+            expr: 'degrees ([1 :: Int], [])'
+            expected: '[(1, 0)]'
+          - name: "neighbours finds edges in either direction"
+            expr: 'map (IHPL.sort . (`neighbours` fig1Middle)) [1, 2, 3, 4]'
+            expected: '[[2, 3, 4], [1, 4], [1, 4], [1, 2, 3]]'
+          - name: "neighbours of a node with no edges"
+            expr: 'neighbours 1 ([1 :: Int], [])'
+            expected: '[]'
+          - name: "removeNode drops the node and its edges"
+            expr: '(sortGraph (removeNode "i" factIG), sortGraph (removeNode "prod" factIG))'
+            expected: '((["n", "prod"], [("n", "prod")]), (["i", "n"], []))'
+          - name: "removeNode down to an empty graph"
+            expr: 'removeNode "a" (["a"], [])'
+            expected: '([], [])'
       - id: part-2
         label: Part II
         title: "Graph colouring"
@@ -183,6 +589,29 @@ papers:
         summary: "Colour a graph recursively by removing the node with the lowest degree first."
         questions:
           - { name: "`colourGraph`", marks: 8 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "two colours on Figure 1 (middle)"
+            expr: 'IHPL.sort (colourGraph 2 fig1Middle)'
+            expected: '[(1, 0), (2, 2), (3, 2), (4, 1)]'
+          - name: "two colours on the factorial graph"
+            expr: 'IHPL.sort (colourGraph 2 factIG)'
+            expected: 'IHPL.sort factColouring'
+          - name: "two colours on Figure 3"
+            expr: 'IHPL.sort (colourGraph 2 fig3IG)'
+            expected: '[("a", 0), ("b", 0), ("c", 0), ("d", 2), ("n", 1)]'
+          - name: "three colours on Figure 3"
+            expr: 'IHPL.sort (colourGraph 3 fig3IG)'
+            expected: 'IHPL.sort fig3Colouring'
+          - name: "empty graph and single node"
+            expr: '(colourGraph 2 ([] :: [Int], []), colourGraph 2 ([7 :: Int], []))'
+            expected: '([], [(7, 1)])'
+          - name: "a five-node ring with 1, 2 and 3 colours: problems found"
+            expr: 'let { problems k g@(ns, es) = let { cs = colourGraph k g; col n = maybe (-1) id (lookup n cs); near n = [b | (a, b) <- es, a == n] ++ [a | (a, b) <- es, b == n] } in ["wrong nodes" | IHPL.sort (map fst cs) /= IHPL.sort ns] ++ ["bad colour at " ++ show n | n <- ns, col n < 0 || col n > k] ++ ["clash on " ++ show e | e@(a, b) <- es, col a > 0, col a == col b] ++ ["needlessly blank: " ++ show n | n <- ns, col n == 0, any (`notElem` map col (near n)) [1 .. k]] } in map (`problems` ([1 .. 5 :: Int], [(1, 2), (2, 3), (3, 4), (4, 5), (5, 1)])) [1, 2, 3]'
+            expected: '[[], [], []]'
+          - name: "four connected nodes and a loner with 2, 3 and 4 colours: problems found"
+            expr: 'let { problems k g@(ns, es) = let { cs = colourGraph k g; col n = maybe (-1) id (lookup n cs); near n = [b | (a, b) <- es, a == n] ++ [a | (a, b) <- es, b == n] } in ["wrong nodes" | IHPL.sort (map fst cs) /= IHPL.sort ns] ++ ["bad colour at " ++ show n | n <- ns, col n < 0 || col n > k] ++ ["clash on " ++ show e | e@(a, b) <- es, col a > 0, col a == col b] ++ ["needlessly blank: " ++ show n | n <- ns, col n == 0, any (`notElem` map col (near n)) [1 .. k]] } in map (`problems` ("abcde", [(a, b) | a <- "abcd", b <- "abcd", a < b])) [2, 3, 4]'
+            expected: '[[], [], []]'
       - id: part-3
         label: Part III
         title: "Renaming variables"
@@ -193,6 +622,35 @@ papers:
           - { name: "`buildArgAssignments`", marks: 2 }
           - { name: "`renameExp`", marks: 2 }
           - { name: "`renameBlock`", marks: 4 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "buildIdMap: coloured nodes become registers"
+            expr: 'IHPL.sort (buildIdMap factColouring)'
+            expected: 'IHPL.sort factIdMap'
+          - name: "buildIdMap: blank nodes keep their names"
+            expr: 'IHPL.sort (buildIdMap fig3Colouring)'
+            expected: 'IHPL.sort fig3IdMap'
+          - name: "buildIdMap: return is always there"
+            expr: '(buildIdMap [], lookup "v" (buildIdMap [("v", 12)]))'
+            expected: '([("return", "return")], Just "R12")'
+          - name: "buildArgAssignments follows the argument order"
+            expr: 'map (`buildArgAssignments` idMap1) [["x", "y"], ["y", "x"], []]'
+            expected: '[[Assign "R6" (Var "x"), Assign "R1" (Var "y")], [Assign "R1" (Var "y"), Assign "R6" (Var "x")], []]'
+          - name: "renameExp"
+            expr: 'map (`renameExp` idMap1) [e1, e2, Const 4]'
+            expected: '[Apply Add (Var "a") (Var "R1"), Apply Mul (Apply Add (Var "R6") (Const 2)) (Var "R1"), Const 4]'
+          - name: "renameBlock renames both sides"
+            expr: 'renameBlock [Assign "x" (Var "b"), Assign "a" e2] idMap1'
+            expected: '[Assign "R6" (Var "R1"), Assign "a" (Apply Mul (Apply Add (Var "R6") (Const 2)) (Var "R1"))]'
+          - name: "renameBlock drops v = v at every level"
+            expr: 'renameBlock [Assign "b" (Var "y"), If (Var "a") [Assign "y" (Var "b")] [Assign "a" (Var "a"), Assign "x" (Const 1)], While (Var "x") [Assign "b" (Var "b")]] idMap1'
+            expected: '[If (Var "a") [] [Assign "R6" (Const 1)], While (Var "R6") []]'
+          - name: "renameFun: the factorial function"
+            expr: 'renameFun fact factIdMap'
+            expected: 'factTransformed'
+          - name: "renameFun: Figure 3"
+            expr: 'renameFun fig3 fig3IdMap'
+            expected: 'fig3Transformed'
       - id: part-4
         label: Part IV
         title: "Interference graph"
@@ -200,6 +658,16 @@ papers:
         summary: "Link variables that are live at the same point."
         questions:
           - { name: "`buildIG`", marks: 2 }
+        tests:
+          - name: "the factorial graph"
+            expr: 'sortGraph (buildIG factLiveVars)'
+            expected: 'factIG'
+          - name: "the Figure 3 graph"
+            expr: 'sortGraph (buildIG fig3LiveVars)'
+            expected: 'fig3IG'
+          - name: "a variable that is only ever live alone"
+            expr: 'sortGraph (buildIG [["c"], [], ["a", "b"], ["b", "a"]])'
+            expected: '(["a", "b", "c"], [("a", "b")])'
       - id: part-5
         label: Part V
         title: "Completing the pipeline"
@@ -208,6 +676,20 @@ papers:
         questions:
           - { name: "`liveVars`", marks: 0 }
           - { name: "`buildCFG`", marks: 0 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "liveVars: the factorial function"
+            expr: 'map IHPL.sort (liveVars factCFG)'
+            expected: 'factLiveVars'
+          - name: "liveVars: Figure 3"
+            expr: 'map IHPL.sort (liveVars fig3CFG)'
+            expected: 'fig3LiveVars'
+          - name: "buildCFG: the factorial function"
+            expr: 'sortCFG (buildCFG fact)'
+            expected: 'factCFG'
+          - name: "buildCFG: Figure 3"
+            expr: 'sortCFG (buildCFG fig3)'
+            expected: 'fig3CFG'
   - id: real-2020-hamts
     year: 2020
     title: "Hash Array Mapped Tries"
@@ -528,6 +1010,22 @@ papers:
         questions:
           - { name: "`key` and `rank` and `children`", marks: 1 }
           - { name: "`combineTrees`", marks: 3 }
+        tests:
+          - name: "key, rank and children"
+            expr: '(key t4, rank t7, children t2)'
+            expected: '(2, 3, [Node 5 0 []])'
+          - name: "a single node"
+            expr: '(key t1, rank t1, children t1)'
+            expected: '(4, 0, [])'
+          - name: "combineTrees: Figure 2"
+            expr: 'combineTrees t5 t6'
+            expected: 't7'
+          - name: "combineTrees: the smaller root wins on either side"
+            expr: '(combineTrees t2 t8, combineTrees t8 t2)'
+            expected: '(Node 1 2 [Node 12 1 [Node 16 0 []], Node 5 0 []], Node 1 2 [Node 12 1 [Node 16 0 []], Node 5 0 []])'
+          - name: "combineTrees: on a tie the first tree becomes the child"
+            expr: 'combineTrees (Node 1 1 [Node 5 0 []]) (Node 1 1 [Node 9 0 []])'
+            expected: 'Node 1 2 [Node 1 1 [Node 5 0 []], Node 9 0 []]'
       - id: part-2
         label: Part II
         title: "Binomial heaps"
@@ -539,6 +1037,47 @@ papers:
           - { name: "`insert`", marks: 1 }
           - { name: "`deleteMin`", marks: 5 }
           - { name: "`binSort`", marks: 4 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "extractMin"
+            expr: 'map extractMin [h3, h2, h7, [t1]]'
+            expected: '[1, 1, 4, 4]'
+          - name: "mergeHeaps: Figure 4"
+            expr: 'mergeHeaps h4 h5'
+            expected: 'h6'
+          - name: "mergeHeaps: an empty heap on either side"
+            expr: '(mergeHeaps [] h3, mergeHeaps h3 [])'
+            expected: '(h3, h3)'
+          - name: "mergeHeaps: different ranks stay in rank order"
+            expr: '(mergeHeaps [t2] [t1, t3], mergeHeaps [t1, t3] [t2])'
+            expected: '([t1, t2, t3], [t1, t2, t3])'
+          - name: "mergeHeaps: keeps every value in a valid heap"
+            expr: 'let { vals (Node v _ ts) = v : concatMap vals ts; ok (Node v r ts) = map rk ts == reverse [0 .. r - 1] && all (\t -> v <= top t && ok t) ts; rk (Node _ r _) = r; top (Node v _ _) = v; heapOk h = all ok h && and (zipWith (<) (map rk h) (drop 1 (map rk h))) } in [(heapOk m, IHPL.sort (concatMap vals m) == IHPL.sort (concatMap vals (a ++ b))) | (a, b) <- [(h1, h2), (h3, h3), (h6, h7)], let { m = mergeHeaps a b }]'
+            expected: '[(True, True), (True, True), (True, True)]'
+          - name: "insert"
+            expr: '(insert 7 [t1], insert ''a'' [])'
+            expected: '([Node 4 1 [Node 7 0 []]], [Node ''a'' 0 []])'
+          - name: "insert: eleven values make trees of rank 0, 1 and 3"
+            expr: 'let { vals (Node v _ ts) = v : concatMap vals ts; ok (Node v r ts) = map rk ts == reverse [0 .. r - 1] && all (\t -> v <= top t && ok t) ts; rk (Node _ r _) = r; top (Node v _ _) = v; heapOk h = all ok h && and (zipWith (<) (map rk h) (drop 1 (map rk h))) } in let { h = foldr insert [] [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5 :: Int] } in (heapOk h, map rk h)'
+            expected: '(True, [0, 1, 3])'
+          - name: "deleteMin: Figure 5"
+            expr: 'deleteMin h6'
+            expected: 'h7'
+          - name: "deleteMin: down to an empty heap"
+            expr: 'deleteMin [t1]'
+            expected: '[]'
+          - name: "deleteMin: on a tie the leftmost tree goes"
+            expr: 'deleteMin [Node 1 1 [Node 7 0 []], Node 1 2 [Node 3 1 [Node 4 0 []], Node 2 0 []]]'
+            expected: '[Node 7 0 [], Node 1 2 [Node 3 1 [Node 4 0 []], Node 2 0 []]]'
+          - name: "binSort: letters"
+            expr: 'binSort "BinomialHeap"'
+            expected: '"BHaaeiilmnop"'
+          - name: "binSort: numbers, repeats and the empty list"
+            expr: 'map binSort [[5, 3, 5, -1, 0, 3], [], [2 :: Int]]'
+            expected: '[[-1, 0, 3, 3, 5, 5], [], [2]]'
+          - name: "binSort: 200 numbers"
+            expr: 'binSort [(i * 73) `mod` 200 | i <- [1 .. 200 :: Int]]'
+            expected: '[0 .. 199]'
       - id: part-3
         label: Part III
         title: "Counting in binary"
@@ -546,6 +1085,25 @@ papers:
         summary: "Read the heap size off its ranks as binary digits, and add two such numbers."
         questions:
           - { name: "`toBinary` and `binarySum`", marks: 3 }
+        tests:
+          - name: "toBinary: gaps in the ranks become zeros"
+            expr: 'map toBinary [h2, h3, h4, h7]'
+            expected: '[[1, 1, 0, 0], [1, 0, 1, 1], [1, 1, 0], [1, 0, 0, 0]]'
+          - name: "toBinary: a single node"
+            expr: 'toBinary [t1]'
+            expected: '[1]'
+          - name: "binarySum: carries into a new digit"
+            expr: 'binarySum [1, 1, 0] [1, 1]'
+            expected: '[1, 0, 0, 1]'
+          - name: "binarySum: different lengths, either way round"
+            expr: '(binarySum [1, 0, 0, 0] [1], binarySum [1] [1, 1, 1])'
+            expected: '([1, 0, 0, 1], [1, 0, 0, 0])'
+          - name: "binarySum: a carry in with both digits set"
+            expr: 'binarySum [1, 1, 1] [1, 1, 1]'
+            expected: '[1, 1, 1, 0]'
+          - name: "the size of a merged heap is the sum of the sizes"
+            expr: 'toBinary (mergeHeaps h4 h5)'
+            expected: '[1, 0, 0, 1]'
   - id: real-2012-labelled-transition-systems
     year: 2012
     title: "Labelled Transition Systems"

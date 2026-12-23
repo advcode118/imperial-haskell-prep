@@ -61,7 +61,15 @@ export function NoTestsYet({ scope, attempted }: { scope: string; attempted: boo
   );
 }
 
-function SuiteTimeout({ result, hasParts }: { result: SuiteRunResult; hasParts: boolean }) {
+function SuiteTimeout({
+  result,
+  hasParts,
+  caveat,
+}: {
+  result: SuiteRunResult;
+  hasParts: boolean;
+  caveat?: string;
+}) {
   return (
     <div className="test-results" role="alert" tabIndex={0}>
       <div className="test-summary test-summary--warn">
@@ -72,6 +80,7 @@ function SuiteTimeout({ result, hasParts }: { result: SuiteRunResult; hasParts: 
         {result.errorMessage}
         {hasParts && ' Try running one part at a time.'}
       </p>
+      {caveat && <p className="card-desc">{caveat}</p>}
       {result.parts && (
         <>
           <p className="card-desc">The full run timed out, so each part was run separately:</p>
@@ -95,6 +104,7 @@ export function SuiteRunOutput({
   hasParts = false,
   passedAction,
   untestedParts = [],
+  caveat,
 }: {
   result: SuiteRunResult | null;
   runningMessage: string | null;
@@ -104,6 +114,8 @@ export function SuiteRunOutput({
   passedAction?: ReactNode;
   /** Parts of the paper that have no tests, so a full run says nothing about them. */
   untestedParts?: string[];
+  /** What the tests do and don't show, printed with the results. */
+  caveat?: string;
 }) {
   if (runningMessage) {
     return (
@@ -122,6 +134,7 @@ export function SuiteRunOutput({
           Press <kbd>Ctrl/Cmd + Enter</kbd> or click <strong>Run tests</strong> to evaluate against
           GHC 9.8.4.
         </p>
+        {caveat && <p className="card-desc">{caveat}</p>}
       </div>
     );
   }
@@ -138,7 +151,7 @@ export function SuiteRunOutput({
   }
 
   if (result.runStatus === 'timeout') {
-    return <SuiteTimeout result={result} hasParts={hasParts} />;
+    return <SuiteTimeout result={result} hasParts={hasParts} caveat={caveat} />;
   }
 
   if (result.runStatus === 'rate-limited' || result.runStatus === 'network-error') {
@@ -182,6 +195,8 @@ export function SuiteRunOutput({
       </div>
 
       {result.allPassed && passedAction}
+
+      {caveat && <p className="card-desc">{caveat}</p>}
 
       {untestedParts.length > 0 && (
         <p className="card-desc">○ No tests added yet for {untestedParts.join(', ')}.</p>

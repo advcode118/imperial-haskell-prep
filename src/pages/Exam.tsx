@@ -11,7 +11,7 @@ import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { HaskellEditor } from '../components/Editor';
 import { RealPapersList } from '../components/RealPapersList';
-import { RealSpec } from '../components/RealSpec';
+import { RealSpec, UNOFFICIAL_TESTS } from '../components/RealSpec';
 import { GhciReplTab } from '../components/Repl';
 import { Inline, RichText } from '../components/RichText';
 import { NoTestsYet, SuiteRunOutput } from '../components/RunOutput';
@@ -425,7 +425,7 @@ function ReadyExamWorkbench({ paper, skeleton }: { paper: AnyPaper; skeleton: st
             <span className="badge">○ {paper.totalMarks} marks · tests not added yet</span>
           ) : (
             <span className={`badge ${earnedMarks === paper.totalMarks ? 'badge--good' : 'badge--accent'}`}>
-              {earnedMarks} / {paper.totalMarks} marks passed
+              {earnedMarks} / {paper.totalMarks} marks {real ? '· unofficial tests' : 'passed'}
             </span>
           )}
         </div>
@@ -588,6 +588,7 @@ function ReadyExamWorkbench({ paper, skeleton }: { paper: AnyPaper; skeleton: st
                   result={suiteResult}
                   runningMessage={runningMessage}
                   hasParts
+                  caveat={real ? UNOFFICIAL_TESTS : undefined}
                   untestedParts={paper.parts.filter((p) => p.tests.length === 0).map((p) => p.label)}
                 />
               )}

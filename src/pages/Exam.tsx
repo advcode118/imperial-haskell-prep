@@ -174,7 +174,7 @@ function ReadyExamWorkbench({ paper, skeleton }: { paper: AnyPaper; skeleton: st
   // A real paper's spec is a PDF, whose scrolling can't be seen from here, so there
   // the active part is simply the one last chosen.
   const specNav = useSpecNavigation();
-  const { navRef, bodyRef, pinPart, scrollToPart } = specNav;
+  const { navRef, bodyRef, pinPart, scrollToPart, readingOffset, reanchorPin } = specNav;
   const real = isRealPaper(paper);
   const [chosenPartIdx, setChosenPartIdx] = useState(0);
   const activePartIdx = real ? chosenPartIdx : specNav.activePartIdx;
@@ -184,14 +184,16 @@ function ReadyExamWorkbench({ paper, skeleton }: { paper: AnyPaper; skeleton: st
   const showPane = useCallback(
     (next: 'spec' | 'work') => {
       if (next === mobilePane) return;
-      paneScroll.current[mobilePane] = window.scrollY;
+      // Leaving the spec mid-jump: remember where the jump was going.
+      paneScroll.current[mobilePane] = mobilePane === 'spec' ? readingOffset() : window.scrollY;
       setMobilePane(next);
     },
-    [mobilePane],
+    [mobilePane, readingOffset],
   );
   useLayoutEffect(() => {
     window.scrollTo({ top: paneScroll.current[mobilePane], behavior: 'instant' });
-  }, [mobilePane]);
+    if (mobilePane === 'spec') reanchorPin();
+  }, [mobilePane, reanchorPin]);
 
   /** On a narrow screen, switch to the work pane at its end, where results appear. */
   const showResults = useCallback(() => {

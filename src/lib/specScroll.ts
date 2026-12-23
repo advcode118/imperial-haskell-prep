@@ -22,6 +22,8 @@ export function useSpecNavigation() {
   const navRef = useRef<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const pinRef = useRef<Pin | null>(null);
+  // Where a pinned jump is headed, kept while the spec is hidden behind the editor.
+  const pinTarget = useRef<number | null>(null);
   const settleTimer = useRef<number | undefined>(undefined);
   const [activePartIdx, setActivePartIdx] = useState(0);
 
@@ -87,11 +89,34 @@ export function useSpecNavigation() {
     };
   }, [settleSoon, updateFromScroll]);
 
+  /**
+   * The reading position to come back to when the spec is shown again on a narrow
+   * screen: a pinned jump's destination if it had not finished, else where the
+   * reader is now.
+   */
+  const readingOffset = useCallback(() => {
+    const body = bodyRef.current;
+    if (!body) return window.scrollY;
+    const pin = pinRef.current;
+    if (pin && !pin.settled && pinTarget.current !== null) return pinTarget.current;
+    return getScroller(body).scrollTop;
+  }, []);
+
+  /** Back on the spec: hold the pinned part at the restored position. */
+  const reanchorPin = useCallback(() => {
+    const body = bodyRef.current;
+    const pin = pinRef.current;
+    if (!body || !pin) return;
+    pin.top = getScroller(body).scrollTop;
+    pin.settled = true;
+  }, []);
+
   /** Make a part active without scrolling, until the reader next scrolls the spec. */
   const pinPart = useCallback((index: number) => {
     const body = bodyRef.current;
     if (!body) return;
     pinRef.current = { top: getScroller(body).scrollTop, settled: true };
+    pinTarget.current = null;
     setActivePartIdx(index);
   }, []);
 
@@ -114,6 +139,7 @@ export function useSpecNavigation() {
       const top = Math.min(max, Math.max(0, wanted));
 
       pinRef.current = { top, settled: false };
+      pinTarget.current = top;
       setActivePartIdx(index);
       const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       part.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
@@ -123,7 +149,7 @@ export function useSpecNavigation() {
     [settleSoon],
   );
 
-  return { navRef, bodyRef, activePartIdx, pinPart, scrollToPart };
+  return { navRef, bodyRef, activePartIdx, pinPart, scrollToPart, readingOffset, reanchorPin };
 }
 
 function getParts(body: HTMLElement): HTMLElement[] {

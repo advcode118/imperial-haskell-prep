@@ -1179,3 +1179,114 @@
     min-height: 38rem;
   }
 }
+
+/* ------------------------------------------------------------------
+ * Real past papers: list group, and a spec pane that embeds the PDF
+ * ------------------------------------------------------------------ */
+
+.real-papers {
+  margin-top: var(--s-7);
+}
+
+.real-papers .page-title {
+  scroll-margin-top: calc(var(--topbar) + var(--s-4));
+}
+
+.real-papers .callout ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.paper-row--real {
+  padding: var(--s-4) 0;
+}
+
+.paper-row--real .paper-num {
+  font-size: var(--t-xl);
+}
+
+.paper-row--real .paper-title {
+  font-size: var(--t-lg);
+}
+
+.paper-row--real .paper-subtitle,
+.paper-row--real .paper-overview {
+  margin-bottom: var(--s-2);
+}
+
+.real-paper-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--t-xs);
+  color: var(--muted);
+}
+
+.stars {
+  white-space: nowrap;
+}
+
+.stars-marks {
+  letter-spacing: 0.08em;
+}
+
+.real-spec-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--t-sm);
+  flex-shrink: 0;
+}
+
+.real-spec-credit {
+  margin-left: auto;
+  font-size: var(--t-xs);
+}
+
+.real-spec-parts {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s-4);
+}
+
+.real-spec-parts > .callout:first-child {
+  margin: 0 0 var(--s-4);
+}
+
+.real-spec-parts--above {
+  flex: 0 1 50%;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.real-spec-pdf {
+  flex: 1 1 50%;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--bg-raised);
+}
+
+@media (max-width: 960px) {
+  .real-spec-parts {
+    flex: none;
+    overflow: visible;
+  }
+
+  .real-spec-parts .spec-part {
+    /* Clear the sticky top bar, pane tabs and part links. */
+    scroll-margin-top: calc(var(--topbar) + var(--pane-tabs) + 2.6rem);
+  }
+
+  .real-spec-pdf {
+    flex: none;
+    height: calc(100vh - var(--topbar) - var(--pane-tabs) - var(--run-bar) - 2.6rem);
+    min-height: 26rem;
+  }
+}

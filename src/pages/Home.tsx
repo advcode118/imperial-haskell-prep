@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
-import { ALL_DRILLS, ALL_EXAMS } from '../content/load';
+import { ALL_DRILLS, ALL_EXAMS, REAL_PAPERS } from '../content/load';
 import { EXAM_TARGET_ISO } from '../lib/nav';
 import { getStoreSnapshot, subscribeStore } from '../lib/store';
 
@@ -162,7 +162,9 @@ export function HomePage() {
               solutions.
             </p>
             <div className="card-meta">
-              <span>{readyExams.length} papers · 100 marks each</span>
+              <span>
+                {readyExams.length} practice papers · {REAL_PAPERS.length} real past papers
+              </span>
               <span>Start paper →</span>
             </div>
           </Link>

@@ -66,6 +66,59 @@ export interface ExamPaper {
   parts: ExamPart[];
 }
 
+/** One question of a real paper: the functions asked for, and what they are worth. */
+export interface RealPaperQuestion {
+  name: string;
+  marks: number;
+  bonusMarks: number;
+}
+
+export interface RealPaperPart {
+  id: string;
+  label: string;
+  title: string;
+  marks: number;
+  bonusMarks: number;
+  summary: string;
+  questions: RealPaperQuestion[];
+  /** Unofficial tests. Empty means none have been added yet, never "passes". */
+  tests: HarnessTestSpec[];
+  extraImports?: string[];
+}
+
+/**
+ * A real past paper by Tony Field. The specification stays on Imperial's server
+ * (`pdfUrl`) and the author publishes no solutions, so neither has a field here.
+ */
+export interface RealPaper {
+  id: string;
+  year: number;
+  title: string;
+  /** The author's difficulty rating, 1 to 3. */
+  stars: number;
+  recommended: boolean;
+  durationMinutes: number;
+  totalMarks: number;
+  /** Sum of the part marks, where that is more than the maximum mark. */
+  cappedFrom?: number;
+  pageUrl: string;
+  pdfUrl: string;
+  overview: string;
+  note?: string;
+  resources: Array<{ label: string; url: string }>;
+  parts: RealPaperPart[];
+}
+
+export type AnyPaper = ExamPaper | RealPaper;
+
+export function isRealPaper(p: AnyPaper): p is RealPaper {
+  return 'pdfUrl' in p;
+}
+
+export function paperName(p: AnyPaper): string {
+  return isRealPaper(p) ? `${p.year} past paper: ${p.title}` : `Paper ${p.number}: ${p.title}`;
+}
+
 export interface TechniqueCompare {
   badLabel: string;
   badCode: string;
@@ -252,6 +305,111 @@ export function validateExamPaper(raw: unknown, ctx: string): ExamPaper {
     techniqueNotes: assertStringArray(raw.techniqueNotes ?? [], `${id}.techniqueNotes`),
     parts,
   };
+}
+
+function assertNumber(v: unknown, field: string): number {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
+    throw new Error(`Expected a whole number for ${field}`);
+  }
+  return v;
+}
+
+function assertUrl(v: unknown, prefix: string, field: string): string {
+  const url = assertString(v, field);
+  if (!url.startsWith(prefix)) throw new Error(`${field} must start with ${prefix}`);
+  return url;
+}
+
+const REAL_PAPER_FILES = 'https://www.doc.ic.ac.uk/~ajf/haskelltests/';
+const REAL_PAPER_PAGES = 'https://wp.doc.ic.ac.uk/ajf/';
+
+export function validateRealPaper(raw: unknown, ctx: string): RealPaper {
+  if (!isObject(raw)) throw new Error(`Real paper must be an object (${ctx})`);
+  const id = assertString(raw.id, `${ctx}.id`);
+  const year = assertNumber(raw.year, `${id}.year`);
+  if (!id.startsWith(`real-${year}-`)) throw new Error(`${id}: id must start with real-${year}-`);
+  const stars = assertNumber(raw.stars, `${id}.stars`);
+  if (stars < 1 || stars > 3) throw new Error(`${id}: stars must be 1 to 3`);
+
+  const list = (v: unknown, field: string): unknown[] => {
+    if (!Array.isArray(v) || v.length === 0) throw new Error(`Expected a non-empty list for ${field}`);
+    return v;
+  };
+
+  const parts = list(raw.parts, `${id}.parts`).map((p, idx): RealPaperPart => {
+    const at = `${id}.parts[${idx}]`;
+    if (!isObject(p)) throw new Error(`Invalid ${at}`);
+    const part: RealPaperPart = {
+      id: assertString(p.id, `${at}.id`),
+      label: assertString(p.label, `${at}.label`),
+      title: assertString(p.title, `${at}.title`),
+      marks: assertNumber(p.marks, `${at}.marks`),
+      bonusMarks: assertNumber(p.bonusMarks ?? 0, `${at}.bonusMarks`),
+      summary: assertString(p.summary, `${at}.summary`),
+      questions: list(p.questions, `${at}.questions`).map((q, qi) => {
+        if (!isObject(q)) throw new Error(`Invalid ${at}.questions[${qi}]`);
+        return {
+          name: assertString(q.name, `${at}.questions[${qi}].name`),
+          marks: assertNumber(q.marks ?? 0, `${at}.questions[${qi}].marks`),
+          bonusMarks: assertNumber(q.bonusMarks ?? 0, `${at}.questions[${qi}].bonusMarks`),
+        };
+      }),
+      tests: p.tests === undefined ? [] : validateTests(p.tests, at),
+      extraImports: p.extraImports
+        ? assertStringArray(p.extraImports, `${at}.extraImports`)
+        : undefined,
+    };
+    for (const key of ['marks', 'bonusMarks'] as const) {
+      const sum = part.questions.reduce((n, q) => n + q[key], 0);
+      if (sum !== part[key]) throw new Error(`${at}: question ${key} sum to ${sum}, not ${part[key]}`);
+    }
+    return part;
+  });
+
+  const totalMarks = assertNumber(raw.totalMarks, `${id}.totalMarks`);
+  const cappedFrom =
+    raw.cappedFrom === undefined ? undefined : assertNumber(raw.cappedFrom, `${id}.cappedFrom`);
+  const sum = parts.reduce((n, p) => n + p.marks, 0);
+  if (sum !== (cappedFrom ?? totalMarks) || sum < totalMarks) {
+    throw new Error(`${id}: part marks sum to ${sum}, expected ${cappedFrom ?? totalMarks}`);
+  }
+
+  return {
+    id,
+    year,
+    title: assertString(raw.title, `${id}.title`),
+    stars,
+    recommended: raw.recommended === true,
+    durationMinutes: 180,
+    totalMarks,
+    cappedFrom,
+    pageUrl: assertUrl(raw.pageUrl, REAL_PAPER_PAGES, `${id}.pageUrl`),
+    pdfUrl: assertUrl(raw.pdfUrl, REAL_PAPER_FILES, `${id}.pdfUrl`),
+    overview: assertString(raw.overview, `${id}.overview`),
+    note: raw.note === undefined ? undefined : assertString(raw.note, `${id}.note`),
+    resources: (raw.resources === undefined ? [] : list(raw.resources, `${id}.resources`)).map(
+      (r, idx) => {
+        if (!isObject(r)) throw new Error(`Invalid ${id}.resources[${idx}]`);
+        return {
+          label: assertString(r.label, `${id}.resources[${idx}].label`),
+          url: assertUrl(r.url, REAL_PAPER_FILES, `${id}.resources[${idx}].url`),
+        };
+      },
+    ),
+    parts,
+  };
+}
+
+/** Validates papers.yaml as a whole. */
+export function validateRealPapers(raw: unknown): RealPaper[] {
+  if (!isObject(raw) || !Array.isArray(raw.papers)) {
+    throw new Error("real-papers/papers.yaml must have a 'papers' list");
+  }
+  const papers = raw.papers.map((p, idx) => validateRealPaper(p, `papers.yaml#${idx}`));
+  if (new Set(papers.map((p) => p.id)).size !== papers.length) {
+    throw new Error('Duplicate id in real-papers/papers.yaml');
+  }
+  return papers;
 }
 
 export function validateTechniqueGuide(raw: unknown): TechniqueGuide {

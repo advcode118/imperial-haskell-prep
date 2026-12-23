@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
 import {
   validateDrill,
   validateExamPaper,
+  validateRealPapers,
   validateTechniqueGuide,
 } from '../src/content/schema';
 import { TOPICS } from '../src/lib/nav';
@@ -13,6 +15,17 @@ const CONTENT_DIR = join(ROOT, 'src', 'content');
 
 function loadYaml(path: string): unknown {
   return yaml.load(readFileSync(path, 'utf8'));
+}
+
+/** Every object key anywhere in a parsed YAML value. */
+function flattenKeys(value: unknown, out: Record<string, true> = {}): Record<string, true> {
+  if (typeof value === 'object' && value !== null) {
+    for (const [key, child] of Object.entries(value)) {
+      out[key] = true;
+      flattenKeys(child, out);
+    }
+  }
+  return out;
 }
 
 function main(): void {
@@ -107,6 +120,42 @@ function main(): void {
     summaries.push(`Paper ${paper.number}: ${paper.parts.length} parts, ${paper.totalMarks} marks`);
   }
   console.log(`✓ exams valid (${summaries.join('; ')})`);
+
+  // 5. Validate the real past papers: metadata, starters, and what must stay out of the repo
+  const realDir = join(CONTENT_DIR, 'real-papers');
+  const realRaw = loadYaml(join(realDir, 'papers.yaml'));
+  const realPapers = validateRealPapers(realRaw);
+  const years = realPapers.map((p) => p.year).sort((a, b) => a - b);
+  if (years.join() !== Array.from({ length: 17 }, (_, i) => 2009 + i).join()) {
+    throw new Error(`Real papers must cover 2009-2025 once each, found ${years.join(', ')}`);
+  }
+  if (/solution/i.test(JSON.stringify(Object.keys(flattenKeys(realRaw))))) {
+    throw new Error('papers.yaml must not contain solutions: the author does not publish any');
+  }
+  const starters = readdirSync(join(realDir, 'starters')).sort();
+  const wanted = realPapers.map((p) => `${p.id}.hs`).sort();
+  if (starters.join() !== wanted.join()) {
+    throw new Error(`Starter files do not match papers.yaml: ${starters.join(', ')}`);
+  }
+  for (const paper of realPapers) {
+    if (paperIds.has(paper.id)) throw new Error(`Duplicate paper id '${paper.id}'`);
+    const code = readFileSync(join(realDir, 'starters', `${paper.id}.hs`), 'utf8');
+    if (
+      !code.startsWith('-- Starter code by Tony Field, Imperial College London') ||
+      !code.includes('https://wp.doc.ic.ac.uk/ajf/haskell-tests/')
+    ) {
+      throw new Error(`${paper.id}.hs must start with the credit to its author`);
+    }
+  }
+  const pdfs = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '*.pdf'], {
+    encoding: 'utf8',
+  }).trim();
+  if (pdfs) throw new Error(`Past-paper PDFs must stay on Imperial's server, found: ${pdfs}`);
+  const tested = realPapers.flatMap((p) => p.parts).filter((p) => p.tests.length > 0).length;
+  const partCount = realPapers.reduce((n, p) => n + p.parts.length, 0);
+  console.log(
+    `✓ real past papers valid (${realPapers.length} papers, ${partCount} parts, ${tested} with unofficial tests)`,
+  );
 }
 
 main();

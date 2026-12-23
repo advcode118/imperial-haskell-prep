@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stubPdfs } from './real-papers';
 
 const PAPERS = ['paper-1', 'paper-2', 'paper-3', 'paper-4', 'paper-5', 'paper-6'];
 const SIZES = [
@@ -22,6 +23,8 @@ const ROUTES = [
   '#/exams/paper-4',
   '#/exams/paper-5',
   '#/exams/paper-6',
+  '#/exams/real-2013-binomial-heaps',
+  '#/exams/real-2012-labelled-transition-systems',
   '#/no-such-page',
 ];
 
@@ -265,6 +268,7 @@ test('a long module scrolls inside the editor', async ({ page }) => {
 for (const width of [390, 820]) {
   test(`no route overflows sideways at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
+    await stubPdfs(page);
     for (const route of ROUTES) {
       await page.goto(route);
       await expect(page.locator('.route-loading')).toHaveCount(0);

@@ -45,6 +45,22 @@ function TestCaseList({ cases }: { cases: TestCaseResult[] }) {
   );
 }
 
+/** Shown instead of a result when there is nothing to run, so it can't look like a pass. */
+export function NoTestsYet({ scope, attempted }: { scope: string; attempted: boolean }) {
+  return (
+    <div className="test-results" role="status" tabIndex={0}>
+      <div className="test-summary test-summary--warn">
+        <span>○ No tests for {scope} yet</span>
+        {attempted && <span>Nothing was run</span>}
+      </div>
+      <p className="card-desc">
+        Unofficial tests for {scope} have not been added yet, so nothing can be marked as passed.
+        To check your work, load it in GHCi and compare it with the examples in the PDF.
+      </p>
+    </div>
+  );
+}
+
 function SuiteTimeout({ result, hasParts }: { result: SuiteRunResult; hasParts: boolean }) {
   return (
     <div className="test-results" role="alert" tabIndex={0}>
@@ -78,6 +94,7 @@ export function SuiteRunOutput({
   runningMessage,
   hasParts = false,
   passedAction,
+  untestedParts = [],
 }: {
   result: SuiteRunResult | null;
   runningMessage: string | null;
@@ -85,6 +102,8 @@ export function SuiteRunOutput({
   hasParts?: boolean;
   /** Shown under the summary once every test passes, e.g. a link onwards. */
   passedAction?: ReactNode;
+  /** Parts of the paper that have no tests, so a full run says nothing about them. */
+  untestedParts?: string[];
 }) {
   if (runningMessage) {
     return (
@@ -163,6 +182,10 @@ export function SuiteRunOutput({
       </div>
 
       {result.allPassed && passedAction}
+
+      {untestedParts.length > 0 && (
+        <p className="card-desc">○ No tests added yet for {untestedParts.join(', ')}.</p>
+      )}
 
       <TestCaseList cases={result.cases} />
 

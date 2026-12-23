@@ -193,7 +193,7 @@ export async function runTestSuite(opts: {
     cases,
     passed,
     total,
-    allPassed: cases.length === total && passed === total,
+    allPassed: total > 0 && cases.length === total && passed === total,
     ghcout: raw.ghcout,
     serr: raw.serr,
     errorMessage: raw.errorMessage,
@@ -233,7 +233,8 @@ export async function runPaperSuite(opts: {
         ? parts
             .filter((p) => {
               const cases = result.cases.filter((c) => c.name.startsWith(`[${p.label}] `));
-              return cases.length === p.tests.length && cases.every((c) => c.status === 'pass');
+              // A part without tests has nothing to pass.
+              return p.tests.length > 0 && cases.length === p.tests.length && cases.every((c) => c.status === 'pass');
             })
             .map((p) => p.id)
         : [],
@@ -291,7 +292,7 @@ export async function runPaperSuite(opts: {
     cases,
     passed,
     total,
-    allPassed: runStatus === 'ok' && cases.length === total && passed === total,
+    allPassed: runStatus === 'ok' && total > 0 && cases.length === total && passed === total,
     ghcout: joinText('ghcout'),
     serr: joinText('serr'),
     errorMessage: runStatus === 'timeout' ? TIMEOUT_MESSAGE : undefined,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ALL_DRILLS, ALL_EXAMS } from '../content/load';
+import { ALL_DRILLS, ALL_EXAMS, REAL_PAPERS } from '../content/load';
+import { paperName } from '../content/schema';
 import { TOPICS } from '../lib/nav';
 
 export function ShortcutsModal({ onClose }: { onClose: () => void }) {
@@ -123,7 +124,12 @@ export function JumpModal({ onClose }: { onClose: () => void }) {
       meta: 'Timed Exam',
       to: `/exams/${e.id}`,
     }));
-    return [...base, ...examItems, ...topicItems, ...drillItems];
+    const realItems: JumpItem[] = REAL_PAPERS.map((p) => ({
+      label: paperName(p),
+      meta: 'Real past paper',
+      to: `/exams/${p.id}`,
+    }));
+    return [...base, ...examItems, ...realItems, ...topicItems, ...drillItems];
   }, []);
 
   const filtered = useMemo(() => {

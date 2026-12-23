@@ -174,6 +174,37 @@ test('edits made while parts run separately are kept', async ({ page }) => {
   expect(await marked(page)).toBe(4);
 });
 
+test('edits made while a single part runs are kept', async ({ page }) => {
+  // Hold the reply back until the edit has been made.
+  let release = () => {};
+  const edited = new Promise<void>((resolve) => (release = resolve));
+  await page.route('https://play.haskell.org/submit', async (route) => {
+    const { code } = route.request().postDataJSON() as { code: string };
+    const names = [...code.matchAll(/^ {2}_ihpRun(?:Eq|QC) ("(?:[^"\\]|\\.)*")/gm)].map(
+      (m) => JSON.parse(m[1]!) as string,
+    );
+    await edited;
+    const sout = [...names.map((n) => `##PASS\t${n}`), '##DONE', ''].join('\n');
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ec: 0, ghcout: '', sout, serr: '', timesecs: 0.5 }),
+    });
+  });
+  await page.goto('#/exams/paper-1');
+  await page.getByRole('button', { name: 'Run Part 1 tests', exact: true }).click();
+  await expect(output(page)).toContainText('…');
+  await page.getByRole('textbox', { name: /Exam editor/ }).click();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('-- edited mid-run\n');
+  release();
+  await expect(output(page)).toContainText(/(\d+) \/ \1 tests passed/);
+  expect(await marked(page)).toBe(1);
+  await page.reload();
+  await expect(page.locator('.cm-content')).toContainText('-- edited mid-run');
+  expect(await marked(page)).toBe(1);
+});
+
 test('a single part, a drill, and GHCi all report a timeout as a timeout', async ({ page }) => {
   const seen = await mockPlayground(page, () => 'timeout');
 

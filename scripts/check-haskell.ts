@@ -6,6 +6,8 @@
  *  - write/refactor drills: starter must compile; solution must pass every test.
  *  - ready exam papers: skeleton must compile with every part's tests;
  *    solution must pass every test of every part.
+ *  - real past papers: the author's starter code must compile, with any unofficial
+ *    tests. No solution is needed, and none may be committed.
  *
  * Needs `ghc` 9.8.x on PATH (or $GHC) with QuickCheck visible to it
  * (`cabal install --lib QuickCheck`). Set HASKELL_CHECK=skip to skip locally.
@@ -17,7 +19,12 @@ import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import yaml from 'js-yaml';
-import { validateDrill, validateExamPaper, isWriteOrRefactorDrill } from '../src/content/schema';
+import {
+  validateDrill,
+  validateExamPaper,
+  validateRealPapers,
+  isWriteOrRefactorDrill,
+} from '../src/content/schema';
 import { buildTestHarnessProgram, parseHarnessOutput, type HarnessTestSpec } from '../src/lib/harness';
 
 const run = promisify(execFile);
@@ -67,6 +74,16 @@ function collectJobs(): Job[] {
     const extraImports = Array.from(new Set(p.parts.flatMap((part) => part.extraImports ?? [])));
     jobs.push({ label: `${p.id} (skeleton)`, source: p.skeletonCode, tests, extraImports, mode: 'compile' });
     jobs.push({ label: `${p.id} (solution)`, source: p.solutionCode, tests, extraImports, mode: 'pass' });
+  }
+  const realDir = join(CONTENT, 'real-papers');
+  for (const p of validateRealPapers(loadYaml(join(realDir, 'papers.yaml')))) {
+    jobs.push({
+      label: `${p.id} (starter)`,
+      source: readFileSync(join(realDir, 'starters', `${p.id}.hs`), 'utf8'),
+      tests: p.parts.flatMap((part) => part.tests),
+      extraImports: Array.from(new Set(p.parts.flatMap((part) => part.extraImports ?? []))),
+      mode: 'compile',
+    });
   }
   return jobs;
 }

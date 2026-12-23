@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ALL_DRILLS, ALL_EXAMS, getDrillById, getExamById } from '../content/load';
+import { ALL_DRILLS, ALL_EXAMS, REAL_PAPERS, getDrillById, getExamById } from '../content/load';
+import { paperName } from '../content/schema';
 import { getTopicMeta, TOPICS } from '../lib/nav';
 import { getStoreSnapshot, subscribeStore } from '../lib/store';
 import {
@@ -221,7 +222,7 @@ export function Layout() {
                 className={({ isActive }) => `nav-link ${isActive ? 'is-active' : ''}`}
               >
                 <span>Timed Exams</span>
-                <span className="nav-count">{ALL_EXAMS.length}</span>
+                <span className="nav-count">{ALL_EXAMS.length + REAL_PAPERS.length}</span>
               </NavLink>
             </li>
             <li>
@@ -291,7 +292,7 @@ function buildBreadcrumbs(pathname: string): Array<{ label: string; to?: string 
       const exam = getExamById(parts[1]);
       return [
         { label: 'Exams', to: '/exams' },
-        { label: exam ? `Paper ${exam.number}: ${exam.title}` : parts[1] },
+        { label: exam ? paperName(exam) : parts[1] },
       ];
     }
     return [{ label: 'Timed Exams' }];

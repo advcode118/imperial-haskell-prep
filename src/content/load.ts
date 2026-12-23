@@ -1,9 +1,12 @@
 import {
   validateDrill,
   validateExamPaper,
+  validateRealPapers,
   validateTechniqueGuide,
+  type AnyPaper,
   type Drill,
   type ExamPaper,
+  type RealPaper,
   type TechniqueGuide,
 } from './schema';
 
@@ -14,6 +17,7 @@ import rawPaper3 from './exams/paper3.yaml';
 import rawPaper4 from './exams/paper4.yaml';
 import rawPaper5 from './exams/paper5.yaml';
 import rawPaper6 from './exams/paper6.yaml';
+import rawRealPapers from './real-papers/papers.yaml';
 
 import rawD1 from './drills/01-trees-adts.yaml';
 import rawD2 from './drills/02-map-set.yaml';
@@ -70,6 +74,9 @@ export const ALL_EXAMS: ExamPaper[] = [
   validateExamPaper(rawPaper6, 'paper6.yaml'),
 ];
 
+/** Past papers by Tony Field, newest first. Kept apart from our own practice papers. */
+export const REAL_PAPERS: RealPaper[] = validateRealPapers(rawRealPapers);
+
 export function getDrillById(id: string): Drill | undefined {
   return ALL_DRILLS.find((d) => d.id === id);
 }
@@ -78,6 +85,6 @@ export function getDrillsByTopic(topicId: string): Drill[] {
   return ALL_DRILLS.filter((d) => d.topic === topicId);
 }
 
-export function getExamById(paperId: string): ExamPaper | undefined {
-  return ALL_EXAMS.find((p) => p.id === paperId);
+export function getExamById(paperId: string): AnyPaper | undefined {
+  return [...ALL_EXAMS, ...REAL_PAPERS].find((p) => p.id === paperId);
 }

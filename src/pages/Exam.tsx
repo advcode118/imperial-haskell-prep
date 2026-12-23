@@ -1,13 +1,30 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { HaskellEditor } from '../components/Editor';
+import { RealPapersList } from '../components/RealPapersList';
+import { RealSpec } from '../components/RealSpec';
 import { GhciReplTab } from '../components/Repl';
 import { Inline, RichText } from '../components/RichText';
-import { SuiteRunOutput } from '../components/RunOutput';
+import { NoTestsYet, SuiteRunOutput } from '../components/RunOutput';
 import { ExamTimer, formatClock } from '../components/Timer';
-import { ALL_EXAMS, getExamById } from '../content/load';
-import type { ExamPaper, ExamPart } from '../content/schema';
+import { ALL_EXAMS, REAL_PAPERS, getExamById } from '../content/load';
+import { realPaperStarter } from '../content/realStarters';
+import {
+  isRealPaper,
+  paperName,
+  type AnyPaper,
+  type ExamPaper,
+  type ExamPart,
+} from '../content/schema';
 import { runPaperSuite, runTestSuite, type SuiteRunResult } from '../lib/harness';
 import type { GhcDiagnostic } from '../lib/runner';
 import { useSpecNavigation } from '../lib/specScroll';
@@ -36,6 +53,17 @@ export function ExamsIndexPage() {
           before you start, keep each required signature compiling, and stub what you have not
           finished with <code>= undefined</code>.
         </p>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => {
+            const heading = document.getElementById('real-papers-title');
+            heading?.focus({ preventScroll: true });
+            heading?.scrollIntoView({ block: 'start' });
+          }}
+        >
+          Skip to {REAL_PAPERS.length} real past papers ↓
+        </button>
       </header>
 
       <ol className="paper-list">
@@ -88,6 +116,8 @@ export function ExamsIndexPage() {
           );
         })}
       </ol>
+
+      <RealPapersList progress={store.exams} />
     </div>
   );
 }
@@ -96,12 +126,13 @@ export function ExamWorkbenchPage() {
   const { paperId } = useParams<{ paperId: string }>();
   const paper = paperId ? getExamById(paperId) : undefined;
 
-  if (!paper || paper.status !== 'ready') {
+  if (!paper || (!isRealPaper(paper) && paper.status !== 'ready')) {
     return (
       <div className="reading-page">
         <div className="prose">
           <h1>No such exam paper</h1>
-          <p className="lead">There are {ALL_EXAMS.length} papers; pick one from the list.</p>
+          <p className="lead">Pick one of the {ALL_EXAMS.length} practice papers or {REAL_PAPERS.length} real past papers
+            from the list.</p>
           <Link to="/exams" className="btn btn-primary">
             Back to Timed Exams
           </Link>
@@ -110,16 +141,22 @@ export function ExamWorkbenchPage() {
     );
   }
 
-  return <ReadyExamWorkbench key={paper.id} paper={paper} />;
+  return (
+    <ReadyExamWorkbench
+      key={paper.id}
+      paper={paper}
+      skeleton={isRealPaper(paper) ? realPaperStarter(paper.id) : paper.skeletonCode}
+    />
+  );
 }
 
-function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
+function ReadyExamWorkbench({ paper, skeleton }: { paper: AnyPaper; skeleton: string }) {
   const store = useSyncExternalStore(subscribeStore, getStoreSnapshot);
   const defaultSec = paper.durationMinutes * 60;
   const saved = store.exams[paper.id];
 
   const [code, setCode] = useState<string>(() =>
-    saved?.draftCode ? saved.draftCode : paper.skeletonCode,
+    saved?.draftCode ? saved.draftCode : skeleton,
   );
   const [diagnostics, setDiagnostics] = useState<GhcDiagnostic[]>([]);
   const [suiteResult, setSuiteResult] = useState<SuiteRunResult | null>(null);
@@ -127,13 +164,20 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
   const [bottomTab, setBottomTab] = useState<'tests' | 'ghci'>('tests');
   const [mobilePane, setMobilePane] = useState<'spec' | 'work'>('spec');
   const [reloadTrigger, setReloadTrigger] = useState(0);
-  const [solutionRevealed, setSolutionRevealed] = useState(false);
+  /** What the last run asked for, if there were no tests to run for it. */
+  const [untestedRun, setUntestedRun] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
 
   // The active part is the one in view in the spec (or last jumped to). Every
   // shared run control targets it and names it.
-  const { navRef, bodyRef, activePartIdx, pinPart, scrollToPart } = useSpecNavigation();
+  // A real paper's spec is a PDF, whose scrolling can't be seen from here, so there
+  // the active part is simply the one last chosen.
+  const specNav = useSpecNavigation();
+  const { navRef, bodyRef, pinPart, scrollToPart } = specNav;
+  const real = isRealPaper(paper);
+  const [chosenPartIdx, setChosenPartIdx] = useState(0);
+  const activePartIdx = real ? chosenPartIdx : specNav.activePartIdx;
 
   // Below 960px the page itself scrolls, so each pane keeps its own page offset.
   const paneScroll = useRef({ spec: 0, work: 0 });
@@ -159,25 +203,39 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
   const jumpToPart = useCallback(
     (index: number) => {
       // The spec must be laid out before it can be measured and scrolled.
-      flushSync(() => showPane('spec'));
-      scrollToPart(index);
+      flushSync(() => {
+        showPane('spec');
+        setChosenPartIdx(index);
+      });
+      if (!real) {
+        scrollToPart(index);
+        return;
+      }
+      const heading = document.getElementById(`spec-${paper.parts[index]?.id}`);
+      heading?.focus({ preventScroll: true });
+      heading?.closest('section')?.scrollIntoView({ block: 'start' });
     },
-    [scrollToPart, showPane],
+    [paper.parts, real, scrollToPart, showPane],
   );
 
   const activePart = paper.parts[activePartIdx] ?? paper.parts[0]!;
   const passedSet = new Set(saved?.passedParts ?? []);
   const remainingSeconds = saved?.remainingSeconds ?? defaultSec;
 
-  const earnedMarks = paper.parts
-    .filter((p) => passedSet.has(p.id))
-    .reduce((sum, p) => sum + p.marks, 0);
+  const testedParts = paper.parts.filter((p) => p.tests.length > 0);
+  const earnedMarks = Math.min(
+    paper.totalMarks,
+    paper.parts.filter((p) => passedSet.has(p.id)).reduce((sum, p) => sum + p.marks, 0),
+  );
 
   useEffect(() => {
     setLastActivity({
       path: `/exams/${paper.id}`,
-      label: `Paper ${paper.number}: ${paper.title}`,
-      detail: `${passedSet.size}/${paper.parts.length} parts passed (${earnedMarks}/${paper.totalMarks} marks)`,
+      label: paperName(paper),
+      detail:
+        testedParts.length === 0
+          ? `${paper.totalMarks} marks, no tests yet`
+          : `${passedSet.size}/${paper.parts.length} parts passed (${earnedMarks}/${paper.totalMarks} marks)`,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paper.id, passedSet.size, earnedMarks]);
@@ -228,11 +286,27 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
     [paper.id, defaultSec],
   );
 
+  /** Nothing to run: say so, and leave no earlier result on screen to be misread. */
+  const reportUntested = useCallback(
+    (scope: string) => {
+      setSuiteResult(null);
+      setDiagnostics([]);
+      setUntestedRun(scope);
+      showResults();
+    },
+    [showResults],
+  );
+
   const runPartTests = useCallback(
     async (partIndex: number) => {
       if (runningMessage) return;
       const part = paper.parts[partIndex];
       if (!part) return;
+      if (part.tests.length === 0) {
+        reportUntested(part.label);
+        return;
+      }
+      setUntestedRun(null);
       const controller = new AbortController();
       abortRef.current = controller;
       showResults();
@@ -250,8 +324,8 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
         setDiagnostics(res.diagnostics);
         if (res.runStatus === 'ok' && res.allPassed) {
           const updated = Array.from(new Set([...(saved?.passedParts ?? []), part.id]));
+          // As in runAllParts, `code` may be older than the saved draft by now.
           saveExamProgress(paper.id, {
-            draftCode: code,
             passedParts: updated,
             defaultDurationSeconds: defaultSec,
           });
@@ -261,11 +335,26 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
         setRunningMessage(null);
       }
     },
-    [code, defaultSec, paper.id, paper.parts, runningMessage, saved?.passedParts, showResults],
+    [
+      code,
+      defaultSec,
+      paper.id,
+      paper.parts,
+      reportUntested,
+      runningMessage,
+      saved?.passedParts,
+      showResults,
+    ],
   );
 
   const runAllParts = useCallback(async () => {
     if (runningMessage) return;
+    const tested = paper.parts.filter((p) => p.tests.length > 0);
+    if (tested.length === 0) {
+      reportUntested('this paper');
+      return;
+    }
+    setUntestedRun(null);
     const controller = new AbortController();
     abortRef.current = controller;
     showResults();
@@ -274,7 +363,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
     try {
       const { result, passedPartIds } = await runPaperSuite({
         userSource: code,
-        parts: paper.parts,
+        parts: tested,
         signal: controller.signal,
         onStatus: (s) => setRunningMessage(s),
       });
@@ -293,29 +382,52 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
       if (abortRef.current === controller) abortRef.current = null;
       setRunningMessage(null);
     }
-  }, [code, defaultSec, paper.id, paper.parts, runningMessage, saved?.passedParts, showResults]);
+  }, [
+    code,
+    defaultSec,
+    paper.id,
+    paper.parts,
+    reportUntested,
+    runningMessage,
+    saved?.passedParts,
+    showResults,
+  ]);
+
+  const runFromSpec = (index: number) => {
+    if (real) setChosenPartIdx(index);
+    else pinPart(index);
+    void runPartTests(index);
+  };
 
   const handleResetSkeleton = () => {
     if (!window.confirm('Reset the exam editor back to the original skeleton?')) return;
-    setCode(paper.skeletonCode);
+    setCode(skeleton);
+    setUntestedRun(null);
     setDiagnostics([]);
     setSuiteResult(null);
     saveExamProgress(paper.id, {
-      draftCode: paper.skeletonCode,
+      draftCode: skeleton,
       defaultDurationSeconds: defaultSec,
     });
   };
+
+  const showNoTests =
+    !runningMessage && !suiteResult && (untestedRun !== null || activePart.tests.length === 0);
 
   return (
     <div className="exam-workbench">
       <div className="exam-bar" role="region" aria-label="Exam timer and controls">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
           <h1 style={{ fontSize: 'var(--t-base)', margin: 0 }}>
-            Paper {paper.number}: {paper.title}
+            {paperName(paper)}
           </h1>
-          <span className={`badge ${earnedMarks === paper.totalMarks ? 'badge--good' : 'badge--accent'}`}>
-            {earnedMarks} / {paper.totalMarks} marks passed
-          </span>
+          {testedParts.length === 0 ? (
+            <span className="badge">○ {paper.totalMarks} marks · tests not added yet</span>
+          ) : (
+            <span className={`badge ${earnedMarks === paper.totalMarks ? 'badge--good' : 'badge--accent'}`}>
+              {earnedMarks} / {paper.totalMarks} marks passed
+            </span>
+          )}
         </div>
 
         <ExamTimer
@@ -371,97 +483,28 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
           className={`pane pane--left ${mobilePane === 'spec' ? 'is-mobile-active' : ''}`}
           aria-label="Exam specification"
         >
-          <nav ref={navRef} className="tabbar spec-nav" aria-label="Exam parts">
-            {paper.parts.map((p, idx) => (
-              <button
-                key={p.id}
-                type="button"
-                className="tab-btn"
-                aria-current={idx === activePartIdx ? 'location' : undefined}
-                onClick={() => jumpToPart(idx)}
-              >
-                {passedSet.has(p.id) ? '✓ ' : ''}
-                {p.label}
-                <span className="tab-sub">{p.marks} marks</span>
-              </button>
-            ))}
-          </nav>
-
-          <div
-            ref={bodyRef}
-            className="pane-body prose spec-doc"
-            role="region"
-            aria-label="Exam specification text"
-            tabIndex={0}
-          >
-            <header>
-              <p className="eyebrow">
-                Paper {paper.number} · {paper.durationMinutes / 60} hours · {paper.totalMarks} marks
-              </p>
-              <h2>{paper.title}</h2>
-              <p><Inline text={paper.overview} /></p>
-              <h3>Exam rules</h3>
-              <ul>
-                {paper.rulesSummary.map((rule, i) => (
-                  <li key={i}><Inline text={rule} /></li>
-                ))}
-              </ul>
-            </header>
-
-            {paper.parts.map((part, idx) => (
-              <ExamPartSection
-                key={part.id}
-                part={part}
-                passed={passedSet.has(part.id)}
-                running={!!runningMessage}
-                onRun={() => {
-                  pinPart(idx);
-                  void runPartTests(idx);
-                }}
-              />
-            ))}
-
-            <section className="callout" aria-labelledby="spec-solution-title">
-              <h2 id="spec-solution-title" className="callout-title">
-                Reference solution &amp; technique notes
-              </h2>
-              {!solutionRevealed ? (
-                <div>
-                  <p style={{ margin: '0 0 0.6rem 0' }}>
-                    Hidden during timed attempts. Reveal only after finishing or when reviewing
-                    exam technique.
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setSolutionRevealed(true)}
-                  >
-                    Reveal reference solution
-                  </button>
-                </div>
-              ) : (
-                <div>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost"
-                    style={{ marginBottom: '0.5rem' }}
-                    onClick={() => setSolutionRevealed(false)}
-                  >
-                    Hide solution
-                  </button>
-                  <pre tabIndex={0}>
-                    <code>{paper.solutionCode.trimEnd()}</code>
-                  </pre>
-                  <h3>Technique notes</h3>
-                  <ul>
-                    {paper.techniqueNotes.map((note, i) => (
-                      <li key={i}><Inline text={note} /></li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </section>
-          </div>
+          {isRealPaper(paper) ? (
+            <RealSpec
+              paper={paper}
+              navRef={navRef}
+              activePartIdx={activePartIdx}
+              passed={passedSet}
+              running={!!runningMessage}
+              onSelectPart={jumpToPart}
+              onRunPart={runFromSpec}
+            />
+          ) : (
+            <PracticeSpec
+              paper={paper}
+              navRef={navRef}
+              bodyRef={bodyRef}
+              activePartIdx={activePartIdx}
+              passed={passedSet}
+              running={!!runningMessage}
+              onSelectPart={jumpToPart}
+              onRunPart={runFromSpec}
+            />
+          )}
         </section>
 
         <section
@@ -470,7 +513,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
         >
           <div className="pane-header">
             <div className="pane-title">
-              <span>{moduleFileName(paper.skeletonCode)}</span>
+              <span>{moduleFileName(skeleton)}</span>
               <span className="badge">Auto-saved</span>
             </div>
             <div className="pane-actions">
@@ -535,9 +578,19 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
                   Embedded GHCi
                 </button>
               </div>
-              {bottomTab === 'tests' ? (
-                <SuiteRunOutput result={suiteResult} runningMessage={runningMessage} hasParts />
-              ) : null}
+              {bottomTab !== 'tests' ? null : showNoTests ? (
+                <NoTestsYet
+                  scope={untestedRun ?? (testedParts.length === 0 ? 'this paper' : activePart.label)}
+                  attempted={untestedRun !== null}
+                />
+              ) : (
+                <SuiteRunOutput
+                  result={suiteResult}
+                  runningMessage={runningMessage}
+                  hasParts
+                  untestedParts={paper.parts.filter((p) => p.tests.length === 0).map((p) => p.label)}
+                />
+              )}
               <GhciReplTab
                 visible={bottomTab === 'ghci'}
                 editorSource={code}
@@ -580,6 +633,121 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The specification of one of our own papers, as one scrollable document. */
+function PracticeSpec({
+  paper,
+  navRef,
+  bodyRef,
+  activePartIdx,
+  passed,
+  running,
+  onSelectPart,
+  onRunPart,
+}: {
+  paper: ExamPaper;
+  navRef: RefObject<HTMLElement | null>;
+  bodyRef: RefObject<HTMLDivElement | null>;
+  activePartIdx: number;
+  passed: ReadonlySet<string>;
+  running: boolean;
+  onSelectPart: (index: number) => void;
+  onRunPart: (index: number) => void;
+}) {
+  const [solutionRevealed, setSolutionRevealed] = useState(false);
+  return (
+    <>
+      <nav ref={navRef} className="tabbar spec-nav" aria-label="Exam parts">
+        {paper.parts.map((p, idx) => (
+          <button
+            key={p.id}
+            type="button"
+            className="tab-btn"
+            aria-current={idx === activePartIdx ? 'location' : undefined}
+            onClick={() => onSelectPart(idx)}
+          >
+            {passed.has(p.id) ? '✓ ' : ''}
+            {p.label}
+            <span className="tab-sub">{p.marks} marks</span>
+          </button>
+        ))}
+      </nav>
+
+      <div
+        ref={bodyRef}
+        className="pane-body prose spec-doc"
+        role="region"
+        aria-label="Exam specification text"
+        tabIndex={0}
+      >
+        <header>
+          <p className="eyebrow">
+            Paper {paper.number} · {paper.durationMinutes / 60} hours · {paper.totalMarks} marks
+          </p>
+          <h2>{paper.title}</h2>
+          <p><Inline text={paper.overview} /></p>
+          <h3>Exam rules</h3>
+          <ul>
+            {paper.rulesSummary.map((rule, i) => (
+              <li key={i}><Inline text={rule} /></li>
+            ))}
+          </ul>
+        </header>
+
+        {paper.parts.map((part, idx) => (
+          <ExamPartSection
+            key={part.id}
+            part={part}
+            passed={passed.has(part.id)}
+            running={running}
+            onRun={() => onRunPart(idx)}
+          />
+        ))}
+
+        <section className="callout" aria-labelledby="spec-solution-title">
+          <h2 id="spec-solution-title" className="callout-title">
+            Reference solution &amp; technique notes
+          </h2>
+          {!solutionRevealed ? (
+            <div>
+              <p style={{ margin: '0 0 0.6rem 0' }}>
+                Hidden during timed attempts. Reveal only after finishing or when reviewing
+                exam technique.
+              </p>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setSolutionRevealed(true)}
+              >
+                Reveal reference solution
+              </button>
+            </div>
+          ) : (
+            <div>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                style={{ marginBottom: '0.5rem' }}
+                onClick={() => setSolutionRevealed(false)}
+              >
+                Hide solution
+              </button>
+              <pre tabIndex={0}>
+                <code>{paper.solutionCode.trimEnd()}</code>
+              </pre>
+              <h3>Technique notes</h3>
+              <ul>
+                {paper.techniqueNotes.map((note, i) => (
+                  <li key={i}><Inline text={note} /></li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      </div>
+    </>
   );
 }
 

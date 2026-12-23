@@ -716,6 +716,38 @@ papers:
           - { name: "`getIndex`", marks: 2 }
           - { name: "`replace`", marks: 3 }
           - { name: "`insertAt`", marks: 3 }
+        tests:
+          - name: "countOnes: the examples"
+            expr: "(countOnes 0, countOnes 65219)"
+            expected: "(0, 11)"
+          - name: "countOnes: powers of two and all bits set"
+            expr: "(map countOnes [1, 2, 1024, 65535, 123456789])"
+            expected: "[1, 1, 1, 16, 16]"
+          - name: "countOnesFrom: the examples"
+            expr: "(countOnesFrom 0 88, countOnesFrom 3 15)"
+            expected: "(0, 3)"
+          - name: "countOnesFrom: only bits to the right of i count"
+            expr: "(countOnesFrom 1 88, countOnesFrom 4 15, countOnesFrom 2 88, countOnesFrom 16 65535)"
+            expected: "(0, 4, 0, 16)"
+          - name: "getIndex: the examples"
+            expr: "(getIndex 53767 0 4, getIndex 53767 3 4, getIndex 53767 1 8)"
+            expected: "(7, 13, 210)"
+          - name: "getIndex: other blocks and block sizes"
+            expr: "(getIndex 53767 1 4, getIndex 53767 2 4, getIndex 53767 0 8, getIndex 53767 2 2, getIndex 53767 0 1)"
+            expected: "(0, 2, 7, 0, 1)"
+          - name: "replace: the examples"
+            expr: "(replace 0 \"trie\" 'b', replace 3 \"trie\" 'p')"
+            expected: "(\"brie\", \"trip\")"
+          - name: "replace: a list of numbers"
+            expr: "replace 1 [10, 20, 30] 99"
+            expected: "[10, 99, 30]"
+          - name: "insertAt: the examples"
+            expr: "(insertAt 3 'p' \"trie\", insertAt 4 's' \"trie\")"
+            expected: "(\"tripe\", \"tries\")"
+          - name: "insertAt: at the start, and into an empty list"
+            expr: "(insertAt 0 'a' \"trie\", insertAt 0 5 [])"
+            expected: "(\"atrie\", [5])"
+
       - id: part-2
         label: Part II
         title: "Functions on tries"
@@ -724,6 +756,29 @@ papers:
         questions:
           - { name: "`sumTrie`", marks: 4 }
           - { name: "`member`", marks: 6 }
+        tests:
+          - name: "sumTrie: the examples"
+            expr: "(sumTrie (const 1) length empty, sumTrie (const 1) (const 1) figure)"
+            expected: "(0, 4)"
+          - name: "sumTrie: the number of values, and the sum of the values"
+            expr: "(sumTrie (const 1) length figure, sumTrie (const 1) length figureHashed, sumTrie id sum figure, sumTrie id sum figureHashed)"
+            expected: "(5, 5, 5359, 5359)"
+          - name: "sumTrie: bins, and a leaf on its own"
+            expr: "(sumTrie (const 1) (const 1) figureHashed, sumTrie (const 1) length (Leaf [1, 2, 3]), sumTrie id sum (Leaf [1, 2, 3]))"
+            expected: "(5, 3, 6)"
+          - name: "member: the examples"
+            expr: "(member 12 12 figure 4, member 73 73 figure 4, member 206 (hash 206) figureHashed 4)"
+            expected: "(False, True, True)"
+          - name: "member: every value in figure, and values in its leaves"
+            expr: "([member v v figure 4 | v <- [73, 206, 729, 1830, 2521]], [member v v figure 4 | v <- [31, 74, 1831, 2522]])"
+            expected: "([True, True, True, True, True], [False, False, False, False])"
+          - name: "member: the hashed figure, using hash"
+            expr: "([member v (hash v) figureHashed 4 | v <- [73, 206, 729, 1830, 2521]], [member v (hash v) figureHashed 4 | v <- [1, 12, 74, 2522]])"
+            expected: "([True, True, True, True, True], [False, False, False, False])"
+          - name: "member: nothing is in the empty trie"
+            expr: "(member 1 1 empty 4, member 0 0 empty 4)"
+            expected: "(False, False)"
+
       - id: part-3
         label: Part III
         title: "Building a trie"
@@ -732,6 +787,27 @@ papers:
         questions:
           - { name: "`insert`", marks: 7 }
           - { name: "`buildTrie`", marks: 1 }
+        testNote: "The order of values in a leaf does not matter, so the tests sort the leaves before comparing tries."
+        tests:
+          - name: "insert: the examples t1, t2 and t3 (leaf order does not matter)"
+            expr: "let { nt (Leaf vs) = Leaf (sort vs); nt (Node b ss) = Node b (map ns ss); ns (SubTrie t) = SubTrie (nt t); ns x = x } in map nt [insert id 3 4 2521 empty, insert id 3 4 1830 (insert id 3 4 2521 empty), insert id 3 4 729 (insert id 3 4 1830 (insert id 3 4 2521 empty))] == map nt [insT1, insT2, insT3]"
+            expected: "True"
+          - name: "insert: the hashed example t6"
+            expr: "let { nt (Leaf vs) = Leaf (sort vs); nt (Node b ss) = Node b (map ns ss); ns (SubTrie t) = SubTrie (nt t); ns x = x } in nt (insert hash 3 4 206 (insert hash 3 4 2521 (insert hash 3 4 729 empty))) == nt insT4"
+            expected: "True"
+          - name: "insert: inserting a value already there changes nothing"
+            expr: "let { nt (Leaf vs) = Leaf (sort vs); nt (Node b ss) = Node b (map ns ss); ns (SubTrie t) = SubTrie (nt t); ns x = x } in (nt (insert id 3 4 2521 insT1) == nt insT1, nt (insert id 3 4 729 insT3) == nt insT3, nt (insert id 3 4 1830 figure) == nt figure)"
+            expected: "(True, True, True)"
+          - name: "buildTrie: the examples (leaf order does not matter)"
+            expr: "let { nt (Leaf vs) = Leaf (sort vs); nt (Node b ss) = Node b (map ns ss); ns (SubTrie t) = SubTrie (nt t); ns x = x } in (nt (buildTrie id 3 4 [1..3]) == nt buildT1, nt (buildTrie id 3 4 [n * 256 | n <- [1..5]]) == nt buildT2, nt (buildTrie id 3 4 [73, 206, 729, 1830, 2521]) == nt figure, nt (buildTrie hash 3 4 [73, 206, 729, 1830, 2521]) == nt figureHashed)"
+            expected: "(True, True, True, True)"
+          - name: "buildTrie: the empty list, and duplicates"
+            expr: "(buildTrie id 3 4 [], let { nt (Leaf vs) = Leaf (sort vs); nt (Node b ss) = Node b (map ns ss); ns (SubTrie t) = SubTrie (nt t); ns x = x } in nt (buildTrie id 3 4 [2, 1, 2, 3, 1]) == nt buildT1)"
+            expected: "(Node 0 [], True)"
+          - name: "buildTrie: every inserted value is a member, and the size is the number of distinct values"
+            expr: "let { nt (Leaf vs) = Leaf (sort vs); nt (Node b ss) = Node b (map ns ss); ns (SubTrie t) = SubTrie (nt t); ns x = x } in let t = buildTrie hash 3 4 [5, 9, 5, 100, 3, 77, 9] in ([member v (hash v) t 4 | v <- [5, 9, 100, 3, 77]], member 6 (hash 6) t 4, sumTrie (const 1) length t)"
+            expected: "([True, True, True, True, True], False, 5)"
+
   - id: real-2019-sat-solving
     year: 2019
     title: "SAT Solving"
@@ -751,6 +827,26 @@ papers:
           - { name: "`lookUp`", marks: 1 }
           - { name: "`vars`", marks: 3 }
           - { name: "`idMap`", marks: 1 }
+        tests:
+          - name: "lookUp: the example"
+            expr: "lookUp 3 [(2, 1), (3, 8)]"
+            expected: "8"
+          - name: "lookUp: a string key, later in the list"
+            expr: "lookUp \"b\" [(\"a\", 1), (\"c\", 3), (\"b\", 2)]"
+            expected: "2"
+          - name: "vars: the examples"
+            expr: "(vars f1, vars cnf3)"
+            expected: "([\"a\"], [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"])"
+          - name: "vars: sorted, without duplicates, through every connective"
+            expr: "(vars f8, vars (Or (Var \"b\") (And (Var \"a\") (Var \"b\"))), vars (Not (Var \"z\")))"
+            expected: "([\"a\", \"b\", \"c\", \"d\"], [\"a\", \"b\"], [\"z\"])"
+          - name: "idMap: the example"
+            expr: "idMap cnf3"
+            expected: "[(\"a\", 1), (\"b\", 2), (\"c\", 3), (\"d\", 4), (\"e\", 5), (\"f\", 6), (\"g\", 7)]"
+          - name: "idMap: numbering follows sorted order"
+            expr: "idMap (Or (Var \"q\") (And (Not (Var \"b\")) (Var \"q\")))"
+            expected: "[(\"b\", 1), (\"q\", 2)]"
+
       - id: part-2
         label: Part II
         title: "Normal forms"
@@ -760,6 +856,30 @@ papers:
           - { name: "`toNNF`", marks: 4 }
           - { name: "`toCNF`", marks: 3 }
           - { name: "`flatten`", marks: 4 }
+        testNote: "Formulas can be written in more than one way, so the toNNF and toCNF tests check that the result is in the right form and means the same as the formula, rather than comparing it exactly. Clause lists and flattened clauses are compared regardless of order."
+        tests:
+          - name: "toNNF: the examples give an equivalent formula in NNF"
+            expr: "let { ev env (Var v) = lookUp v env; ev env (Not x) = not (ev env x); ev env (And x y) = ev env x && ev env y; ev env (Or x y) = ev env x || ev env y; envs [] = [[]]; envs (v : vs) = [(v, b) : e | b <- [False, True], e <- envs vs]; same f g = let vs = vars (Or f g) in and [ev e f == ev e g | e <- envs vs]; nnf (Var _) = True; nnf (Not (Var _)) = True; nnf (Not _) = False; nnf (And x y) = nnf x && nnf y; nnf (Or x y) = nnf x && nnf y; lits (Or x y) = lits x ++ lits y; lits (Not (Var v)) = [toEnum 45 : v]; lits (Var v) = [v]; lits z = [show z]; cls (And x y) = cls x ++ cls y; cls z = [sort (lits z)]; ncnf = sort . cls; isCNF f = and [all litOK z | z <- cls f]; litOK l = l `elem` [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"] || (take 1 l == [toEnum 45] && drop 1 l `elem` [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"]) } in [(nnf (toNNF f), same f (toNNF f)) | f <- [f1, f6, f8]]"
+            expected: "[(True, True), (True, True), (True, True)]"
+          - name: "toNNF: double, triple and nested negations, f1 to f9"
+            expr: "let { ev env (Var v) = lookUp v env; ev env (Not x) = not (ev env x); ev env (And x y) = ev env x && ev env y; ev env (Or x y) = ev env x || ev env y; envs [] = [[]]; envs (v : vs) = [(v, b) : e | b <- [False, True], e <- envs vs]; same f g = let vs = vars (Or f g) in and [ev e f == ev e g | e <- envs vs]; nnf (Var _) = True; nnf (Not (Var _)) = True; nnf (Not _) = False; nnf (And x y) = nnf x && nnf y; nnf (Or x y) = nnf x && nnf y; lits (Or x y) = lits x ++ lits y; lits (Not (Var v)) = [toEnum 45 : v]; lits (Var v) = [v]; lits z = [show z]; cls (And x y) = cls x ++ cls y; cls z = [sort (lits z)]; ncnf = sort . cls; isCNF f = and [all litOK z | z <- cls f]; litOK l = l `elem` [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"] || (take 1 l == [toEnum 45] && drop 1 l `elem` [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"]) } in [(nnf (toNNF f), same f (toNNF f)) | f <- [f1, f2, f3, f4, f5, f6, f7, f8, f9]]"
+            expected: "replicate 9 (True, True)"
+          - name: "toCNF: the examples, as clauses (order does not matter)"
+            expr: "let { ev env (Var v) = lookUp v env; ev env (Not x) = not (ev env x); ev env (And x y) = ev env x && ev env y; ev env (Or x y) = ev env x || ev env y; envs [] = [[]]; envs (v : vs) = [(v, b) : e | b <- [False, True], e <- envs vs]; same f g = let vs = vars (Or f g) in and [ev e f == ev e g | e <- envs vs]; nnf (Var _) = True; nnf (Not (Var _)) = True; nnf (Not _) = False; nnf (And x y) = nnf x && nnf y; nnf (Or x y) = nnf x && nnf y; lits (Or x y) = lits x ++ lits y; lits (Not (Var v)) = [toEnum 45 : v]; lits (Var v) = [v]; lits z = [show z]; cls (And x y) = cls x ++ cls y; cls z = [sort (lits z)]; ncnf = sort . cls; isCNF f = and [all litOK z | z <- cls f]; litOK l = l `elem` [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"] || (take 1 l == [toEnum 45] && drop 1 l `elem` [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"]) } in map (ncnf . toCNF) [f4, f6, f8]"
+            expected: "[[[\"a\", \"b\"]], [[\"-a\", \"c\"], [\"-b\"]], [[\"-b\", \"-d\"], [\"-c\", \"-d\"], [\"-d\", \"a\"]]]"
+          - name: "toCNF: f1, f3 and f9, as clauses"
+            expr: "let { ev env (Var v) = lookUp v env; ev env (Not x) = not (ev env x); ev env (And x y) = ev env x && ev env y; ev env (Or x y) = ev env x || ev env y; envs [] = [[]]; envs (v : vs) = [(v, b) : e | b <- [False, True], e <- envs vs]; same f g = let vs = vars (Or f g) in and [ev e f == ev e g | e <- envs vs]; nnf (Var _) = True; nnf (Not (Var _)) = True; nnf (Not _) = False; nnf (And x y) = nnf x && nnf y; nnf (Or x y) = nnf x && nnf y; lits (Or x y) = lits x ++ lits y; lits (Not (Var v)) = [toEnum 45 : v]; lits (Var v) = [v]; lits z = [show z]; cls (And x y) = cls x ++ cls y; cls z = [sort (lits z)]; ncnf = sort . cls; isCNF f = and [all litOK z | z <- cls f]; litOK l = l `elem` [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"] || (take 1 l == [toEnum 45] && drop 1 l `elem` [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"]) } in map (ncnf . toCNF) [f1, f3, f9]"
+            expected: "[[[\"a\"]], [[\"a\"], [\"b\"]], [[\"-a\"], [\"-b\", \"-c\"], [\"-b\", \"d\"], [\"-c\", \"c\"], [\"c\", \"d\"]]]"
+          - name: "toCNF: the result is in CNF and equivalent to the formula"
+            expr: "let { ev env (Var v) = lookUp v env; ev env (Not x) = not (ev env x); ev env (And x y) = ev env x && ev env y; ev env (Or x y) = ev env x || ev env y; envs [] = [[]]; envs (v : vs) = [(v, b) : e | b <- [False, True], e <- envs vs]; same f g = let vs = vars (Or f g) in and [ev e f == ev e g | e <- envs vs]; nnf (Var _) = True; nnf (Not (Var _)) = True; nnf (Not _) = False; nnf (And x y) = nnf x && nnf y; nnf (Or x y) = nnf x && nnf y; lits (Or x y) = lits x ++ lits y; lits (Not (Var v)) = [toEnum 45 : v]; lits (Var v) = [v]; lits z = [show z]; cls (And x y) = cls x ++ cls y; cls z = [sort (lits z)]; ncnf = sort . cls; isCNF f = and [all litOK z | z <- cls f]; litOK l = l `elem` [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"] || (take 1 l == [toEnum 45] && drop 1 l `elem` [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"]) } in [(isCNF (toCNF f), same f (toCNF f)) | f <- [f1, f2, f3, f4, f5, f6, f7, f8, f9]]"
+            expected: "replicate 9 (True, True)"
+          - name: "flatten: the examples (order does not matter)"
+            expr: "(map (sort . map sort . flatten) [c3, c4, cnf3])"
+            expected: "[[[1], [2]], [[1, 2]], [[-7, -3], [-6, -1], [-5, 1], [-4, -1], [-2, 1], [2, 3, 5], [3, 4, 6], [7]]]"
+          - name: "flatten: variables numbered by sorted name, nested clauses flattened"
+            expr: "map (sort . map sort . flatten) [c6, c8, c9, cnf2]"
+            expected: "[[[-2], [-1, 3]], [[-4, -3], [-4, -2], [-4, 1]], [[-3, -2], [-3, 3], [-2, 4], [-1], [3, 4]], [[-7, -3], [-5, 3], [-4, -1], [-3, 6], [-2, 3], [1, 2, 5], [1, 6, 7], [4]]]"
+
       - id: part-3
         label: Part III
         title: "The DP algorithm"
@@ -768,6 +888,27 @@ papers:
         questions:
           - { name: "`propUnits`", marks: 5 }
           - { name: "`dp`", marks: 4 }
+        testNote: "The lists returned are compared regardless of order. The queens problems are small so that the tests stay fast."
+        tests:
+          - name: "propUnits: the examples (order does not matter)"
+            expr: "[(sort (map sort cs), sort us) | (cs, us) <- [propUnits [], propUnits cnf1Rep, propUnits cnf2Rep]]"
+            expected: "[([], []), ([[-3, -2, 1], [-3, -1, 2], [-3, 1, 2], [-2, -1, 3], [-2, 1, 3], [-1, 2, 3], [1, 2, 3]], []), ([[-7, -3], [-5, 3], [-3, 6], [-2, 3], [2, 5], [6, 7]], [-1, 4])]"
+          - name: "propUnits: a new unit clause, and a contradiction"
+            expr: "[(sort (map sort cs), sort us) | (cs, us) <- [propUnits [[1], [-1, 2]], propUnits [[3], [-3]]]]"
+            expected: "[([], [1, 2]), ([[]], [3])]"
+          - name: "dp: the examples (order does not matter)"
+            expr: "map (sort . map sort . dp) [cnf1Rep, cnf2Rep, cnf3Rep]"
+            expected: "[[[1, 2, 3]], [[-7, -2, -1, 3, 4, 5, 6], [-7, -1, 2, 3, 4, 6]], []]"
+          - name: "dp: no clauses, an empty clause, and contradictory units"
+            expr: "map (sort . map sort . dp) [[], [[]], [[1], [-1]], [[1, -1]]]"
+            expected: "[[[]], [], [], [[-1], [1]]]"
+          - name: "dp: three clauses on two variables"
+            expr: "sort (map sort (dp [[1, 2], [-1, 2], [1, -2]]))"
+            expected: "[[1, 2]]"
+          - name: "dp: the 4-queens and 6-queens problems have 2 and 4 solutions"
+            expr: "(length (dp (queensCNFRep 4)), length (dp (queensCNFRep 6)))"
+            expected: "(2, 4)"
+
       - id: part-4
         label: Part IV
         title: "All solutions"
@@ -776,6 +917,17 @@ papers:
         summary: "Bonus: turn solver output into complete, named assignments."
         questions:
           - { name: "`allSat`", bonusMarks: 2 }
+        testNote: "Part IV is worth bonus marks only. The specification asks for assignments ordered by Id, and the examples list them in sorted order, so the tests compare them in that order."
+        tests:
+          - name: "Bonus: allSat: the examples"
+            expr: "(allSat cnf1, allSat cnf2, allSat cnf3, allSat cnf4)"
+            expected: "([[(\"a\", True), (\"b\", True), (\"c\", True)]], [[(\"a\", False), (\"b\", False), (\"c\", True), (\"d\", True), (\"e\", True), (\"f\", True), (\"g\", False)], [(\"a\", False), (\"b\", True), (\"c\", True), (\"d\", True), (\"e\", False), (\"f\", True), (\"g\", False)], [(\"a\", False), (\"b\", True), (\"c\", True), (\"d\", True), (\"e\", True), (\"f\", True), (\"g\", False)]], [], [[(\"a\", False), (\"b\", True), (\"c\", True), (\"d\", False)], [(\"a\", True), (\"b\", False), (\"c\", False), (\"d\", True)]])"
+            bonus: true
+          - name: "Bonus: allSat: formulas not in CNF, and missing variables filled in"
+            expr: "(allSat f4, allSat (Not a), allSat (And a (Not a)), allSat (Or a b))"
+            expected: "([[(\"a\", False), (\"b\", True)], [(\"a\", True), (\"b\", False)], [(\"a\", True), (\"b\", True)]], [[(\"a\", False)]], [], [[(\"a\", False), (\"b\", True)], [(\"a\", True), (\"b\", False)], [(\"a\", True), (\"b\", True)]])"
+            bonus: true
+
   - id: real-2018-constant-propagation
     year: 2018
     title: "Constant Propagation"
@@ -796,6 +948,40 @@ papers:
           - { name: "`apply`", marks: 2 }
           - { name: "`eval`", marks: 3 }
           - { name: "`execStatement` and `execBlock`", marks: 7 }
+        testNote: "States are compared regardless of order. The loop returns n(n + 1)(n + 2)/3 for n above 0, as the specification notes for n = 4."
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "update: the examples (the order of the state does not matter)"
+            expr: "(IHPL.sort (update (\"x\", 3) s1), IHPL.sort (update (\"z\", 0) s1))"
+            expected: "([(\"x\", 3), (\"y\", 8)], [(\"x\", 7), (\"y\", 8), (\"z\", 0)])"
+          - name: "update: into an empty state, then replacing the only binding"
+            expr: "(IHPL.sort (update (\"a\", 1) []), IHPL.sort (update (\"a\", 2) [(\"a\", 1)]))"
+            expected: "([(\"a\", 1)], [(\"a\", 2)])"
+          - name: "apply: the examples"
+            expr: "(apply Add 7 5, apply Gtr 4 9)"
+            expected: "(12, 0)"
+          - name: "apply: multiplication, equality, and both results of the comparisons"
+            expr: "(apply Mul 6 7, apply Eq 3 3, apply Eq 3 4, apply Gtr 9 4, apply Gtr 4 4)"
+            expected: "(42, 1, 0, 1, 0)"
+          - name: "eval: the examples"
+            expr: "(eval e1 s1, eval e2 s1)"
+            expected: "(7, 64)"
+          - name: "eval: constants, nested operators and comparisons"
+            expr: "(eval (Const 5) [], eval (Apply Add (Apply Mul (Const 2) (Const 3)) (Var \"y\")) s1, eval (Apply Eq (Var \"x\") (Const 7)) s1, eval (Apply Gtr (Var \"x\") (Var \"y\")) s1)"
+            expected: "(5, 14, 1, 0)"
+          - name: "execFun: the examples (the order of the state does not matter)"
+            expr: "[IHPL.sort (execFun f a) | (f, a) <- [(fact, [5]), (loop, [4]), (loopOptimised, [4])]]"
+            expected: "[[(\"$return\", 120), (\"i\", 0), (\"n\", 5), (\"prod\", 120)], [(\"$return\", 40), (\"i\", 0), (\"k\", 0), (\"n\", 4), (\"sum\", 40)], [(\"$return\", 40), (\"a0\", 1), (\"b1\", 2), (\"i0\", 4), (\"i1\", 0), (\"i2\", 0), (\"m0\", 2), (\"n\", 4), (\"sum1\", 40), (\"sum2\", 40)]]"
+          - name: "execFun: fact and loop for other arguments"
+            expr: "([lookUp \"$return\" (execFun fact [n]) | n <- [0..6]], [lookUp \"$return\" (execFun loop [n]) | n <- [0..6]])"
+            expected: "([1, 1, 2, 6, 24, 120, 720], [0, 2, 8, 20, 40, 70, 112])"
+          - name: "execStatement: each branch of a conditional"
+            expr: "(IHPL.sort (execStatement (If (Const 0) [Assign \"a\" (Const 1)] [Assign \"a\" (Const 2)]) []), IHPL.sort (execStatement (If (Const 1) [Assign \"a\" (Const 1)] []) []))"
+            expected: "([(\"a\", 2)], [(\"a\", 1)])"
+          - name: "execStatement: a do-while loop runs its body at least once, and repeats while the condition is 1"
+            expr: "(IHPL.sort (execBlock [DoWhile [Assign \"c\" (Apply Add (Var \"c\") (Const 1))] (Const 0)] [(\"c\", 0)]), lookUp \"$return\" (execFun loopOptimised [7]))"
+            expected: "([(\"c\", 1)], 168)"
+
       - id: part-2
         label: Part II
         title: "Constant propagation and folding"
@@ -805,6 +991,36 @@ papers:
           - { name: "`foldConst`", marks: 3 }
           - { name: "`sub`", marks: 3 }
           - { name: "`propagateConstants`", marks: 7 }
+        testNote: "foldConst should use only the three rules in the specification, as it asks."
+        tests:
+          - name: "foldConst: the examples"
+            expr: "(foldConst e3, foldConst e4)"
+            expected: "(Const 2, Var \"x\")"
+          - name: "foldConst: constant operators, and 0 + 0"
+            expr: "(foldConst (Apply Mul (Const 3) (Const 4)), foldConst (Apply Eq (Const 1) (Const 1)), foldConst (Apply Gtr (Const 1) (Const 2)), foldConst (Apply Add (Const 0) (Const 0)))"
+            expected: "(Const 12, Const 1, Const 0, Const 0)"
+          - name: "foldConst: v + 0"
+            expr: "foldConst (Apply Add (Var \"x\") (Const 0))"
+            expected: "Var \"x\""
+          - name: "foldConst: only the rules given"
+            expr: "(foldConst (Phi (Const 2) (Const 3)), foldConst (Apply Mul (Var \"x\") (Const 1)), foldConst (Apply Add (Var \"x\") (Const 1)), foldConst (Phi (Var \"a\") (Var \"a\")))"
+            expected: "(Phi (Const 2) (Const 3), Apply Mul (Var \"x\") (Const 1), Apply Add (Var \"x\") (Const 1), Phi (Var \"a\") (Var \"a\"))"
+          - name: "sub: the example"
+            expr: "sub \"a\" 0 e5"
+            expected: "Var \"x\""
+          - name: "sub: everywhere in an expression, then folding"
+            expr: "(map (sub \"x\" 0) [Var \"x\", Apply Mul (Var \"x\") (Var \"y\"), Apply Add (Var \"x\") (Const 4), Phi (Var \"x\") (Var \"y\"), Var \"y\"], map (sub \"x\" 3) [Apply Add (Var \"x\") (Const 0), Apply Mul (Var \"x\") (Const 2)])"
+            expected: "([Const 0, Apply Mul (Const 0) (Var \"y\"), Const 4, Phi (Const 0) (Var \"y\"), Var \"y\"], [Const 3, Const 6])"
+          - name: "propagateConstants: the examples, checked with applyPropagate"
+            expr: "(applyPropagate exampleSSA == exampleSSAPropagated, applyPropagate loopSSA == loopSSAPropagated, applyPropagate basicBlockSSA == basicBlockSSAPropagated, applyPropagate max2SSA == max2SSAPropagated)"
+            expected: "(True, True, True, True)"
+          - name: "propagateConstants: a constant return is kept, and folding can find a new constant"
+            expr: "(propagateConstants [Assign \"$return\" (Const 5)], propagateConstants [Assign \"x0\" (Const 2), Assign \"$return\" (Apply Add (Var \"x0\") (Const 0))])"
+            expected: "([Assign \"$return\" (Const 5)], [Assign \"$return\" (Const 2)])"
+          - name: "propagateConstants: inside a loop, including its condition"
+            expr: "propagateConstants [Assign \"a0\" (Const 1), DoWhile [Assign \"b0\" (Apply Add (Var \"a0\") (Var \"b1\")), Assign \"b1\" (Phi (Const 0) (Var \"b0\"))] (Apply Gtr (Var \"b0\") (Const 3)), Assign \"$return\" (Var \"b0\")]"
+            expected: "[DoWhile [Assign \"b0\" (Apply Add (Const 1) (Var \"b1\")), Assign \"b1\" (Phi (Const 0) (Var \"b0\"))] (Apply Gtr (Var \"b0\") (Const 3)), Assign \"$return\" (Var \"b0\")]"
+
       - id: part-3
         label: Part III
         title: "Removing phi functions"
@@ -812,6 +1028,23 @@ papers:
         summary: "Replace each phi with assignments in the branches or loop it came from."
         questions:
           - { name: "`unPhi`", marks: 3 }
+        tests:
+          - name: "unPhi: the examples, checked with applyUnPhi and optimise"
+            expr: "(applyUnPhi max2SSAPropagated == max2Optimised, applyUnPhi loopSSAPropagated == loopOptimised, optimise loopSSA == loopOptimised, optimise exampleSSA == exampleOptimised, optimise basicBlockSSA == basicBlockOptimised)"
+            expected: "(True, True, True, True, True)"
+          - name: "unPhi: a block without phi functions is unchanged"
+            expr: "unPhi [Assign \"a\" (Const 1)]"
+            expected: "[Assign \"a\" (Const 1)]"
+          - name: "unPhi: several phi assignments after a conditional"
+            expr: "unPhi [If (Var \"p\") [] [], Assign \"v\" (Phi (Const 1) (Const 2)), Assign \"w\" (Phi (Var \"a\") (Var \"b\")), Assign \"$return\" (Var \"v\")]"
+            expected: "[If (Var \"p\") [Assign \"v\" (Const 1), Assign \"w\" (Var \"a\")] [Assign \"v\" (Const 2), Assign \"w\" (Var \"b\")], Assign \"$return\" (Var \"v\")]"
+          - name: "unPhi: phi assignments at the start of a do-while body"
+            expr: "unPhi [DoWhile [Assign \"v\" (Phi (Const 0) (Var \"v1\")), Assign \"v1\" (Apply Add (Var \"v\") (Const 1))] (Var \"p\")]"
+            expected: "[Assign \"v\" (Const 0), DoWhile [Assign \"v1\" (Apply Add (Var \"v\") (Const 1)), Assign \"v\" (Var \"v1\")] (Var \"p\")]"
+          - name: "unPhi: a conditional inside another"
+            expr: "unPhi [If (Var \"p\") [If (Var \"q\") [] [], Assign \"v\" (Phi (Const 1) (Const 2))] []]"
+            expected: "[If (Var \"p\") [If (Var \"q\") [Assign \"v\" (Const 1)] [Assign \"v\" (Const 2)]] []]"
+
       - id: part-4
         label: Part IV
         title: "Generating SSA form"
@@ -819,6 +1052,7 @@ papers:
         summary: "Optional: convert an ordinary function to single-assignment form."
         questions:
           - { name: "`makeSSA`", marks: 0 }
+        testNote: "This part carries no marks and the specification leaves the rules open, so there are no tests for it."
   - id: real-2017-decision-trees
     year: 2017
     title: "Decision Trees"
@@ -840,6 +1074,45 @@ papers:
           - { name: "`removeAtt`", marks: 2 }
           - { name: "`addToMapping`", marks: 3 }
           - { name: "`buildFrequencyTable`", marks: 3 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "allSame: the examples"
+            expr: "(allSame ([] :: [Int]), allSame [9, 9, 9], allSame \"abc\")"
+            expected: "(True, True, False)"
+          - name: "allSame: one item, and a difference at the end"
+            expr: "(allSame [4], allSame [1, 1, 1, 2], allSame \"aaaa\")"
+            expected: "(True, False, True)"
+          - name: "remove: the examples"
+            expr: "(remove 1 [(3, 'a'), (1, 'b'), (7, 'a')], remove 6 ([] :: [(Int, Char)]))"
+            expected: "([(3, 'a'), (7, 'a')], [])"
+          - name: "remove: an item that is not there"
+            expr: "remove 2 [(3, 'a'), (1, 'b')]"
+            expected: "[(3, 'a'), (1, 'b')]"
+          - name: "lookUpAtt: the example"
+            expr: "lookUpAtt \"temp\" header (table !! 0)"
+            expected: "\"hot\""
+          - name: "lookUpAtt: the first and last columns"
+            expr: "(lookUpAtt \"outlook\" header (table !! 2), lookUpAtt \"result\" header (table !! 5), lookUpAtt \"result\" header' (table' !! 1))"
+            expected: "(\"overcast\", \"bad\", \"bad\")"
+          - name: "removeAtt: the example"
+            expr: "removeAtt \"temp\" header (table !! 0)"
+            expected: "[\"sunny\", \"high\", \"calm\", \"bad\"]"
+          - name: "removeAtt: the first and last columns, keeping the order"
+            expr: "(removeAtt \"outlook\" header (table !! 0), removeAtt \"result\" header' (table' !! 0))"
+            expected: "([\"hot\", \"high\", \"calm\", \"bad\"], [\"sunny\", \"hot\", \"high\", \"calm\"])"
+          - name: "addToMapping: the examples (the order of the mapping does not matter)"
+            expr: "(IHPL.sort (addToMapping (1, 'a') [(2, \"b\")]), IHPL.sort (addToMapping (5, 'a') [(2, \"b\"), (5, \"bcd\")]))"
+            expected: "([(1, \"a\"), (2, \"b\")], [(2, \"b\"), (5, \"abcd\")])"
+          - name: "addToMapping: a new key is added, and a known key gets the value in front"
+            expr: "IHPL.sort (addToMapping (\"c\", True) (addToMapping (\"c\", False) [(\"d\", [True])]))"
+            expected: "[(\"c\", [True, False]), (\"d\", [True])]"
+          - name: "buildFrequencyTable: the examples (the order of the table does not matter)"
+            expr: "(IHPL.sort (buildFrequencyTable result fishingData), IHPL.sort (buildFrequencyTable outlook fishingData), IHPL.sort (buildFrequencyTable outlook ([], [])))"
+            expected: "([(\"bad\", 5), (\"good\", 9)], [(\"overcast\", 4), (\"rainy\", 5), (\"sunny\", 5)], [(\"overcast\", 0), (\"rainy\", 0), (\"sunny\", 0)])"
+          - name: "buildFrequencyTable: a classifier in the second column, and an empty table with counts of zero"
+            expr: "(IHPL.sort (buildFrequencyTable result fishingData'), IHPL.sort (buildFrequencyTable wind (header, [])))"
+            expected: "([(\"bad\", 5), (\"good\", 9)], [(\"calm\", 0), (\"windy\", 0)])"
+
       - id: part-2
         label: Part II
         title: "Functions on trees"
@@ -848,6 +1121,26 @@ papers:
         questions:
           - { name: "`nodes`", marks: 2 }
           - { name: "`evalTree`", marks: 3 }
+        tests:
+          - name: "nodes: the examples"
+            expr: "(nodes fig1, nodes fig2)"
+            expected: "(18, 8)"
+          - name: "nodes: Null, a leaf, and Null children"
+            expr: "(nodes Null, nodes (Leaf \"good\"), nodes (Node \"a\" [(\"x\", Null), (\"y\", Leaf \"b\")]))"
+            expected: "(0, 1, 2)"
+          - name: "evalTree: the examples"
+            expr: "(evalTree fig1 header (table !! 5), evalTree fig2 header (table !! 4))"
+            expected: "(\"bad\", \"good\")"
+          - name: "evalTree: Null gives the empty string"
+            expr: "(evalTree Null header (table !! 0), evalTree fig1 header [\"rainy\", \"hot\", \"high\", \"calm\", \"good\"])"
+            expected: "(\"\", \"\")"
+          - name: "evalTree: every row of the fishing data with fig2"
+            expr: "[evalTree fig2 header r | r <- table]"
+            expected: "[\"bad\", \"bad\", \"good\", \"good\", \"good\", \"bad\", \"good\", \"bad\", \"good\", \"good\", \"good\", \"good\", \"good\", \"bad\"]"
+          - name: "evalTree: the classifier can be in any column"
+            expr: "[evalTree fig2 header' r | r <- table']"
+            expected: "[\"bad\", \"bad\", \"good\", \"good\", \"good\", \"bad\", \"good\", \"bad\", \"good\", \"good\", \"good\", \"good\", \"good\", \"bad\"]"
+
       - id: part-3
         label: Part III
         title: "Building a tree"
@@ -856,6 +1149,30 @@ papers:
         questions:
           - { name: "`partitionData`", marks: 5 }
           - { name: "`buildTree`", marks: 4 }
+        testNote: "Partitions and trees list attribute values in the order the header gives them, as in the examples. A value with no rows still gets a partition, with an empty table."
+        tests:
+          - name: "partitionData: the example"
+            expr: "partitionData fishingData outlook == outlookPartition"
+            expected: "True"
+          - name: "partitionData: the attribute is removed from the header and rows, and values with no rows give an empty table"
+            expr: "[(v, h, length rs) | (v, (h, rs)) <- partitionData fishingData wind]"
+            expected: "[(\"windy\", [(\"outlook\", [\"sunny\", \"overcast\", \"rainy\"]), (\"temp\", [\"hot\", \"mild\", \"cool\"]), (\"humidity\", [\"high\", \"normal\"]), (\"result\", [\"good\", \"bad\"])], 6), (\"calm\", [(\"outlook\", [\"sunny\", \"overcast\", \"rainy\"]), (\"temp\", [\"hot\", \"mild\", \"cool\"]), (\"humidity\", [\"high\", \"normal\"]), (\"result\", [\"good\", \"bad\"])], 8)]"
+          - name: "partitionData: a value that never occurs"
+            expr: "[(v, rs) | (v, (_, rs)) <- partitionData (header, take 2 table) wind]"
+            expected: "[(\"windy\", [[\"sunny\", \"hot\", \"high\", \"bad\"]]), (\"calm\", [[\"sunny\", \"hot\", \"high\", \"bad\"]])]"
+          - name: "partitionData: the classifier in the second column"
+            expr: "[(v, h, rs) | (v, (h, rs)) <- partitionData fishingData' result]"
+            expected: "[(\"good\", [(\"outlook\", [\"sunny\", \"overcast\", \"rainy\"]), (\"temp\", [\"hot\", \"mild\", \"cool\"]), (\"humidity\", [\"high\", \"normal\"]), (\"wind\", [\"windy\", \"calm\"])], [[\"overcast\", \"hot\", \"high\", \"calm\"], [\"rainy\", \"mild\", \"high\", \"calm\"], [\"rainy\", \"cool\", \"normal\", \"calm\"], [\"overcast\", \"cool\", \"normal\", \"windy\"], [\"sunny\", \"cool\", \"normal\", \"calm\"], [\"rainy\", \"mild\", \"normal\", \"calm\"], [\"sunny\", \"mild\", \"normal\", \"windy\"], [\"overcast\", \"mild\", \"high\", \"windy\"], [\"overcast\", \"hot\", \"normal\", \"calm\"]]), (\"bad\", [(\"outlook\", [\"sunny\", \"overcast\", \"rainy\"]), (\"temp\", [\"hot\", \"mild\", \"cool\"]), (\"humidity\", [\"high\", \"normal\"]), (\"wind\", [\"windy\", \"calm\"])], [[\"sunny\", \"hot\", \"high\", \"calm\"], [\"sunny\", \"hot\", \"high\", \"windy\"], [\"rainy\", \"cool\", \"normal\", \"windy\"], [\"sunny\", \"mild\", \"high\", \"calm\"], [\"rainy\", \"mild\", \"high\", \"windy\"]])]"
+          - name: "buildTree: the example, Figure 1"
+            expr: "buildTree fishingData result nextAtt == fig1"
+            expected: "True"
+          - name: "buildTree: an empty data set, and one whose rows all have the same class"
+            expr: "(buildTree (header, []) result nextAtt, buildTree (header, [table !! 2, table !! 3]) result nextAtt)"
+            expected: "(Null, Leaf \"good\")"
+          - name: "buildTree: the classifier in the second column gives the same tree"
+            expr: "buildTree fishingData' result nextAtt == fig1"
+            expected: "True"
+
       - id: part-4
         label: Part IV
         title: "Information gain"
@@ -863,6 +1180,30 @@ papers:
         summary: "Pick the attribute that reduces entropy the most."
         questions:
           - { name: "`entropy` and `gain` and `bestGainAtt`", marks: 2 }
+        testNote: "Entropy and gain are compared to within 1e-9 of the values printed in the specification."
+        tests:
+          - name: "entropy: the examples"
+            expr: "map (\\x -> abs x < 1e-9) [entropy fishingData result - 0.9402859586706309, entropy fishingData temp - 1.5566567074628228, entropy (header, []) result]"
+            expected: "[True, True, True]"
+          - name: "entropy: one class only, and the classifier in the second column"
+            expr: "(abs (entropy (header, [table !! 2, table !! 3]) result) < 1e-9, abs (entropy fishingData' result - 0.9402859586706309) < 1e-9)"
+            expected: "(True, True)"
+          - name: "gain: the examples"
+            expr: "map (\\x -> abs x < 1e-9) [gain fishingData outlook result - 0.2467498197744391, gain fishingData temp result - 2.9222565658954647e-2, gain fishingData humidity result - 0.15183550136234136, gain fishingData wind result - 4.812703040826927e-2]"
+            expected: "replicate 4 True"
+          - name: "gain: the classifier in the second column"
+            expr: "abs (gain fishingData' outlook result - 0.2467498197744391) < 1e-9"
+            expected: "True"
+          - name: "bestGainAtt: the example"
+            expr: "bestGainAtt fishingData result"
+            expected: "(\"outlook\", [\"sunny\", \"overcast\", \"rainy\"])"
+          - name: "bestGainAtt: the classifier is never chosen, even when it is first in the header"
+            expr: "(bestGainAtt fishingData' result, bestGainAtt (result : header, map (\\r -> last r : r) table) result)"
+            expected: "((\"outlook\", [\"sunny\", \"overcast\", \"rainy\"]), (\"outlook\", [\"sunny\", \"overcast\", \"rainy\"]))"
+          - name: "buildTree with bestGainAtt: Figure 2"
+            expr: "buildTree fishingData result bestGainAtt == fig2"
+            expected: "True"
+
   - id: real-2016-xml
     year: 2016
     title: "XML and XSL Transformations"

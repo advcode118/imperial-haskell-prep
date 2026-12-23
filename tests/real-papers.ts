@@ -36,6 +36,10 @@ export const TESTED_PAPERS = [
   'real-2011-type-inference',
   'real-2010-suffix-trees',
   'real-2009-bdds',
+  'real-2017-decision-trees',
+  'real-2018-constant-propagation',
+  'real-2019-sat-solving',
+  'real-2020-hamts',
 ];
 
 /**

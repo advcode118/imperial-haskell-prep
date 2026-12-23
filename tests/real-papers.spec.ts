@@ -2,7 +2,6 @@ import { devices, expect, test, type Page } from '@playwright/test';
 import { REAL_PAPERS, TESTED_PAPERS, stubPdfs } from './real-papers';
 
 const HEAPS = '#/exams/real-2013-binomial-heaps';
-const UNTESTED = '#/exams/real-2017-decision-trees';
 const PARTS = ['Part I', 'Part II', 'Part III', 'Part IV', 'Part V'];
 
 const pdf = (page: Page) => page.locator('iframe.real-spec-pdf');
@@ -96,9 +95,11 @@ for (const [id, title, total, marks] of REAL_PAPERS) {
     await expect(list.getByRole('heading', { level: 2 })).toHaveCount(marks.length);
     await expect(list).toContainText(`${total} marks`);
     const tested = TESTED_PAPERS.includes(id);
-    await expect(list.getByText('Tests not added yet')).toHaveCount(tested ? 0 : marks.length);
+    // 2018 Part IV carries no marks and is left without tests on purpose.
+    const untestedParts = !tested ? marks.length : id === 'real-2018-constant-propagation' ? 1 : 0;
+    await expect(list.getByText('Tests not added yet')).toHaveCount(untestedParts);
     await expect(list.getByRole('button', { name: /^Run Part \w+ tests \(\d+, unofficial\)$/ })).toHaveCount(
-      tested ? marks.length : 0,
+      tested ? marks.length - untestedParts : 0,
     );
     await expect(list.getByText(/not the author’s marking tests/)).toHaveCount(tested ? 1 : 0);
     await expect(list).toContainText('The author does not publish solutions');
@@ -141,12 +142,17 @@ for (const id of TESTED_PAPERS) {
 
     await page.getByRole('button', { name: 'Run all parts' }).click();
     await expect(page.getByText(`${total} / ${total} marks · unofficial tests`)).toBeVisible();
-    await expect(output(page)).not.toContainText('No tests added yet');
-    expect((await progress(page, id))?.passedParts).toEqual(marks.map((_, i) => `part-${i + 1}`));
+    if (id === 'real-2018-constant-propagation') {
+      await expect(output(page)).toContainText('No tests added yet for Part IV');
+    } else {
+      await expect(output(page)).not.toContainText('No tests added yet');
+    }
+    const testedCount = id === 'real-2018-constant-propagation' ? marks.length - 1 : marks.length;
+    expect((await progress(page, id))?.passedParts).toEqual(marks.slice(0, testedCount).map((_, i) => `part-${i + 1}`));
 
     expect(runs).toHaveLength(2);
     const labels = new Set(runs[1]!.map((n) => /^\[(.*?)\]/.exec(n)?.[1]));
-    expect([...labels]).toEqual(PARTS.slice(0, marks.length));
+    expect([...labels]).toEqual(PARTS.slice(0, testedCount));
     expect(runs[1]!.length).toBeGreaterThan(runs[0]!.length);
   });
 }
@@ -161,36 +167,54 @@ test('a real paper’s part with a failing test is not marked as passed', async 
   expect((await progress(page, 'real-2013-binomial-heaps'))?.passedParts).toEqual(['part-1', 'part-3']);
 });
 
-test('running a part or paper without tests sends nothing and marks nothing', async ({ page }) => {
+test('running a part without tests sends nothing and marks nothing', async ({ page }) => {
   let requests = 0;
   await page.route('https://play.haskell.org/submit', async (route) => {
     requests++;
     await route.abort();
   });
-  await page.goto(UNTESTED);
-  await expect(page.getByText('30 marks · tests not added yet')).toBeVisible();
-  await expect(output(page)).toContainText('No tests for this paper yet');
-
-  const attempts: Array<[string, () => Promise<void>]> = [
-    ['Part I', () => page.getByRole('button', { name: 'Run Part I tests', exact: true }).click()],
-    ['this paper', () => page.getByRole('button', { name: 'Run all parts' }).click()],
-    [
-      'Part II',
-      async () => {
-        await page.getByRole('navigation', { name: 'Exam parts' }).getByRole('button', { name: /^Part II\b/ }).click();
-        await editor(page).click();
-        await page.keyboard.press('Control+Enter');
-      },
-    ],
-  ];
-  for (const [scope, run] of attempts) {
-    await run();
-    await expect(output(page)).toContainText(`No tests for ${scope} yet`);
-    await expect(output(page)).toContainText('Nothing was run');
-    await expect(output(page)).not.toContainText(/tests passed|✓/);
-  }
+  // 2018 Part IV carries no marks and has no tests; the other parts do.
+  await page.goto('#/exams/real-2018-constant-propagation');
+  await page.getByRole('navigation', { name: 'Exam parts' }).getByRole('button', { name: /^Part IV\b/ }).click();
+  await page.getByRole('button', { name: 'Run Part IV tests', exact: true }).click();
+  await expect(output(page)).toContainText('No tests for Part IV yet');
+  await expect(output(page)).toContainText('Nothing was run');
+  await expect(output(page)).not.toContainText(/tests passed|✓/);
+  await editor(page).click();
+  await page.keyboard.press('Control+Enter');
+  await expect(output(page)).toContainText('No tests for Part IV yet');
   expect(requests).toBe(0);
-  expect((await progress(page, 'real-2017-decision-trees'))?.passedParts ?? []).toEqual([]);
+  expect((await progress(page, 'real-2018-constant-propagation'))?.passedParts ?? []).toEqual([]);
+});
+
+test('edits made while a single part of a real paper runs stay in the saved draft', async ({ page }) => {
+  // Hold the reply back until the edit has been made.
+  let release = () => {};
+  const edited = new Promise<void>((resolve) => (release = resolve));
+  await page.route('https://play.haskell.org/submit', async (route) => {
+    const { code } = route.request().postDataJSON() as { code: string };
+    const names = [...code.matchAll(/^ {2}_ihpRun(?:Eq|QC) ("(?:[^"\\]|\\.)*")/gm)].map(
+      (m) => JSON.parse(m[1]!) as string,
+    );
+    await edited;
+    const sout = [...names.map((n) => `##PASS\t${n}`), '##DONE', ''].join('\n');
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ec: 0, ghcout: '', sout, serr: '', timesecs: 0.5 }),
+    });
+  });
+  await page.goto(HEAPS);
+  await page.getByRole('button', { name: 'Run Part I tests', exact: true }).click();
+  await expect(output(page)).toContainText('Running on GHC');
+  await editor(page).click();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('-- edited mid-run\n');
+  release();
+  await expect(output(page)).toContainText(/(\d+) \/ \1 tests passed/);
+  expect((await progress(page, 'real-2013-binomial-heaps'))?.draftCode).toContain('-- edited mid-run');
+  await page.reload();
+  await expect(editor(page)).toContainText('-- edited mid-run');
 });
 
 test('choosing a part shows it without moving the workbench', async ({ page }) => {
@@ -285,9 +309,9 @@ test.describe('on a phone', () => {
     await page.locator('.mobile-run-bar').getByRole('button', { name: 'Run Part III tests' }).tap();
     await expect(output(page)).toContainText(/✓ (\d+) \/ \1 tests passed/);
 
-    await page.goto(UNTESTED);
-    await page.getByRole('navigation', { name: 'Exam parts' }).getByRole('button', { name: /^Part III/ }).tap();
-    await page.locator('.mobile-run-bar').getByRole('button', { name: 'Run Part III tests' }).tap();
-    await expect(output(page)).toContainText('No tests for Part III yet');
+    await page.goto('#/exams/real-2018-constant-propagation');
+    await page.getByRole('navigation', { name: 'Exam parts' }).getByRole('button', { name: /^Part IV/ }).tap();
+    await page.locator('.mobile-run-bar').getByRole('button', { name: 'Run Part IV tests' }).tap();
+    await expect(output(page)).toContainText('No tests for Part IV yet');
   });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { HaskellEditor } from '../components/Editor';
-import { GhciRepl } from '../components/Repl';
+import { GhciReplTab } from '../components/Repl';
 import { Inline, RichText } from '../components/RichText';
 import { SuiteRunOutput } from '../components/RunOutput';
 import { ALL_DRILLS, getDrillById, getDrillsByTopic } from '../content/load';
@@ -561,17 +561,32 @@ function WriteDrillWorkbench({
               </button>
             </div>
             {bottomTab === 'tests' ? (
-              <SuiteRunOutput result={suiteResult} runningMessage={runningMessage} />
-            ) : (
-              <GhciRepl
-                editorSource={code}
-                initialSessionSource={code}
-                onDiagnostics={setDiagnostics}
-                reloadTrigger={reloadTrigger}
-                suggestedInput={drill.ghciSample}
-                compact
+              <SuiteRunOutput
+                result={suiteResult}
+                runningMessage={runningMessage}
+                passedAction={
+                  <Link
+                    to={
+                      nextDrill
+                        ? `/drills/${nextDrill.topic}/${nextDrill.id}`
+                        : `/drills/${drill.topic}`
+                    }
+                    className="btn btn-sm passed-action"
+                  >
+                    {nextDrill ? 'Next drill →' : 'Last drill in this topic: back to the list'}
+                  </Link>
+                }
               />
-            )}
+            ) : null}
+            <GhciReplTab
+              visible={bottomTab === 'ghci'}
+              editorSource={code}
+              initialSessionSource={code}
+              onDiagnostics={setDiagnostics}
+              reloadTrigger={reloadTrigger}
+              suggestedInput={drill.ghciSample}
+              compact
+            />
           </div>
         </div>
       </section>

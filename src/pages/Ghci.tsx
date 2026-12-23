@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { HaskellEditor } from '../components/Editor';
-import { GhciRepl } from '../components/Repl';
+import { GhciReplTab } from '../components/Repl';
 import { MainRunOutput } from '../components/RunOutput';
 import { assembleRunMainWithStdin, GHCI_PRESETS } from '../lib/haskell';
 import {
@@ -249,15 +249,15 @@ export function GhciPage() {
         </div>
 
         <div className="pane-body pane-body--flush">
-          {rightTab === 'repl' ? (
-            <GhciRepl
-              editorSource={code}
-              initialSessionSource={code}
-              onDiagnostics={setDiagnostics}
-              reloadTrigger={reloadTrigger}
-              suggestedInput={suggestedCmd}
-            />
-          ) : (
+          <GhciReplTab
+            visible={rightTab === 'repl'}
+            editorSource={code}
+            initialSessionSource={code}
+            onDiagnostics={setDiagnostics}
+            reloadTrigger={reloadTrigger}
+            suggestedInput={suggestedCmd}
+          />
+          {rightTab === 'output' && (
             <MainRunOutput result={mainResult} runningMessage={runningMessage} />
           )}
         </div>

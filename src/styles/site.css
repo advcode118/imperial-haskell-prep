@@ -769,6 +769,13 @@ a.card:hover {
   }
 }
 
+/* Smallest phones: "Auto (light)" becomes "Auto" so the buttons never overlap */
+@media (max-width: 359px) {
+  .topbar-detail {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

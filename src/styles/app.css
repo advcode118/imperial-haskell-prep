@@ -398,6 +398,26 @@
   flex-shrink: 0;
 }
 
+.repl-tab {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.repl-tab[hidden] {
+  display: none;
+}
+
+.repl-stale {
+  margin: 0;
+  padding: var(--s-1) var(--s-3);
+  border-top: 1px solid var(--rule);
+  font-size: var(--t-xs);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
 /* Test results output */
 .test-results {
   padding: var(--s-3);
@@ -486,6 +506,10 @@
 .test-diff-act {
   background: var(--mark-bad);
   color: var(--fg);
+}
+
+.passed-action {
+  align-self: flex-start;
 }
 
 /* Filter bar for Drills */
@@ -629,6 +653,14 @@
 
 .timer-readout--urgent {
   color: var(--bad);
+}
+
+/* The timer bar scrolls away on narrow screens; the fixed run bar repeats the time */
+.mobile-clock {
+  margin-right: auto;
+  font-family: var(--mono);
+  font-size: var(--t-sm);
+  font-weight: 700;
 }
 
 /* Progressive hints / disclosures */

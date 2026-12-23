@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { HaskellEditor } from '../components/Editor';
-import { GhciRepl } from '../components/Repl';
+import { GhciReplTab } from '../components/Repl';
 import { Inline, RichText } from '../components/RichText';
 import { SuiteRunOutput } from '../components/RunOutput';
-import { ExamTimer } from '../components/Timer';
+import { ExamTimer, formatClock } from '../components/Timer';
 import { ALL_EXAMS, getExamById } from '../content/load';
 import type { ExamPaper, ExamPart } from '../content/schema';
 import { runPaperSuite, runTestSuite, type SuiteRunResult } from '../lib/harness';
@@ -537,36 +537,46 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
               </div>
               {bottomTab === 'tests' ? (
                 <SuiteRunOutput result={suiteResult} runningMessage={runningMessage} hasParts />
-              ) : (
-                <GhciRepl
-                  editorSource={code}
-                  initialSessionSource={code}
-                  onDiagnostics={setDiagnostics}
-                  reloadTrigger={reloadTrigger}
-                  compact
-                />
-              )}
+              ) : null}
+              <GhciReplTab
+                visible={bottomTab === 'ghci'}
+                editorSource={code}
+                initialSessionSource={code}
+                onDiagnostics={setDiagnostics}
+                reloadTrigger={reloadTrigger}
+                compact
+              />
             </div>
           </div>
         </section>
 
         <div className="mobile-run-bar">
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={!!runningMessage}
-            onClick={() => void runAllParts()}
-          >
-            Run all
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={!!runningMessage}
-            onClick={() => void runPartTests(activePartIdx)}
-          >
-            Run {activePart.label} tests
-          </button>
+          <span className="mobile-clock">
+            <span className="sr-only">Time left: </span>
+            {remainingSeconds > 0 ? formatClock(remainingSeconds) : 'Time’s up'}
+          </span>
+          {runningMessage ? (
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={() => abortRef.current?.abort()}
+            >
+              Cancel
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn btn-sm" onClick={() => void runAllParts()}>
+                Run all
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => void runPartTests(activePartIdx)}
+              >
+                Run {activePart.label} tests
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

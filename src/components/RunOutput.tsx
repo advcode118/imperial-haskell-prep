@@ -1,10 +1,16 @@
+import type { ReactNode } from 'react';
 import type { SuiteRunResult, TestCaseResult } from '../lib/harness';
 import type { RunResult } from '../lib/runner';
 
+/** Failures come first: the pane is short, and they are what needs fixing. */
 function TestCaseList({ cases }: { cases: TestCaseResult[] }) {
+  const ordered = [
+    ...cases.filter((c) => c.status !== 'pass'),
+    ...cases.filter((c) => c.status === 'pass'),
+  ];
   return (
     <>
-      {cases.map((tc, idx) => (
+      {ordered.map((tc, idx) => (
         <div
           key={`${tc.name}-${idx}`}
           className={`test-case ${tc.status === 'pass' ? 'test-case--pass' : 'test-case--fail'}`}
@@ -71,11 +77,14 @@ export function SuiteRunOutput({
   result,
   runningMessage,
   hasParts = false,
+  passedAction,
 }: {
   result: SuiteRunResult | null;
   runningMessage: string | null;
   /** The suite belongs to a paper whose parts can be run one at a time. */
   hasParts?: boolean;
+  /** Shown under the summary once every test passes, e.g. a link onwards. */
+  passedAction?: ReactNode;
 }) {
   if (runningMessage) {
     return (
@@ -152,6 +161,8 @@ export function SuiteRunOutput({
         </span>
         <span>{result.timesecs.toFixed(2)}s</span>
       </div>
+
+      {result.allPassed && passedAction}
 
       <TestCaseList cases={result.cases} />
 

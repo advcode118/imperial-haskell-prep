@@ -25,6 +25,8 @@ export interface GhciReplProps {
   /** Increment/set command to run from parent */
   suggestedInput?: string;
   compact?: boolean;
+  /** False while the REPL is kept mounted behind another tab */
+  visible?: boolean;
 }
 
 const DEFAULT_QUICK_CMDS = [
@@ -36,6 +38,21 @@ const DEFAULT_QUICK_CMDS = [
   ':help',
 ];
 
+/**
+ * A REPL behind a tab: mounted when first shown, then kept, so its log and
+ * bindings survive switching to another tab and back.
+ */
+export function GhciReplTab({ visible, ...props }: GhciReplProps & { visible: boolean }) {
+  const [opened, setOpened] = useState(visible);
+  if (visible && !opened) setOpened(true);
+  if (!opened) return null;
+  return (
+    <div className="repl-tab" hidden={!visible}>
+      <GhciRepl {...props} visible={visible} />
+    </div>
+  );
+}
+
 export function GhciRepl({
   editorSource,
   initialSessionSource = '',
@@ -44,6 +61,7 @@ export function GhciRepl({
   reloadTrigger = 0,
   suggestedInput,
   compact = false,
+  visible = true,
 }: GhciReplProps) {
   const store = useSyncExternalStore(subscribeStore, getStoreSnapshot);
   const [session, setSession] = useState<GhciSessionState>(() =>
@@ -64,8 +82,8 @@ export function GhciRepl({
 
   const abortRef = useRef<AbortController | null>(null);
   const nextIdRef = useRef(2);
-  const logEndRef = useRef<HTMLDivElement | null>(null);
-  const prevReloadRef = useRef(reloadTrigger);
+  const logRef = useRef<HTMLDivElement | null>(null);
+  const prevReloadRef = useRef(0);
 
   useEffect(() => {
     if (suggestedInput) {
@@ -74,8 +92,9 @@ export function GhciRepl({
   }, [suggestedInput]);
 
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
-  }, [entries, busyStatus]);
+    const log = logRef.current;
+    if (visible && log) log.scrollTop = log.scrollHeight;
+  }, [entries, busyStatus, visible]);
 
   useEffect(() => {
     return () => {
@@ -141,8 +160,11 @@ export function GhciRepl({
   };
 
   // Trigger external reload (e.g. clicking "Load (:r)" in parent toolbar)
+  // The REPL may be mounted by that same click, so the first trigger counts too.
   useEffect(() => {
-    if (reloadTrigger > prevReloadRef.current) {
+    if (reloadTrigger <= prevReloadRef.current) return;
+    // Deferred so StrictMode's throwaway first mount does not start, then abort, a load.
+    const id = window.setTimeout(() => {
       prevReloadRef.current = reloadTrigger;
       const controller = new AbortController();
       abortRef.current = controller;
@@ -158,7 +180,8 @@ export function GhciRepl({
         }
         setBusyStatus(null);
       });
-    }
+    }, 0);
+    return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadTrigger]);
 
@@ -193,9 +216,11 @@ export function GhciRepl({
     }
   };
 
+  const editorChanged = editorSource !== session.loadedModuleSource;
+
   return (
     <div className="repl" aria-label="Interactive GHCi REPL">
-      <div className="repl-log" role="log" aria-live="polite" aria-relevant="additions">
+      <div ref={logRef} className="repl-log" role="log" aria-live="polite" aria-relevant="additions">
         {entries.map((entry) => (
           <div key={entry.id} className="repl-entry">
             <div className="repl-cmd">
@@ -224,8 +249,13 @@ export function GhciRepl({
             <span className="repl-out--meta">… {busyStatus}</span>
           </div>
         )}
-        <div ref={logEndRef} />
       </div>
+
+      {editorChanged && !busyStatus && (
+        <p className="repl-stale">
+          Editor changed since GHCi last read it. Run <code>:r</code> to reload.
+        </p>
+      )}
 
       {!compact && (
         <div className="repl-quickbar" aria-label="Quick GHCi commands">

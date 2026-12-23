@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export interface ExamTimerProps {
   remainingSeconds: number;
@@ -6,7 +6,14 @@ export interface ExamTimerProps {
   onTick: (nextRemaining: number) => void;
 }
 
-function formatClock(totalSeconds: number): string {
+const PRESETS = [
+  { seconds: 180 * 60, label: '3h (180m)' },
+  { seconds: 120 * 60, label: '2h (120m)' },
+  { seconds: 90 * 60, label: '90m' },
+  { seconds: 60 * 60, label: '60m' },
+];
+
+export function formatClock(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));
   const h = Math.floor(clamped / 3600);
   const m = Math.floor((clamped % 3600) / 60);
@@ -21,19 +28,38 @@ export function ExamTimer({
 }: ExamTimerProps) {
   const [running, setRunning] = useState(false);
 
+  const remainingRef = useRef(remainingSeconds);
+  useEffect(() => {
+    remainingRef.current = remainingSeconds;
+  }, [remainingSeconds]);
+
+  // Count down to a fixed end time. Browsers slow timers down in background
+  // tabs, so counting ticks would hand out extra exam time.
   useEffect(() => {
     if (!running) return;
-    const id = window.setInterval(() => {
-      onTick(Math.max(0, remainingSeconds - 1));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [running, remainingSeconds, onTick]);
+    const endsAt = Date.now() + remainingRef.current * 1000;
+    const update = () => {
+      const next = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+      if (next !== remainingRef.current) onTick(next);
+    };
+    const id = window.setInterval(update, 1000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [running, onTick]);
 
   useEffect(() => {
     if (remainingSeconds <= 0 && running) {
       setRunning(false);
     }
   }, [remainingSeconds, running]);
+
+  const timeUp = remainingSeconds <= 0;
+  const unstarted =
+    remainingSeconds === defaultDurationSeconds ||
+    PRESETS.some((p) => p.seconds === remainingSeconds);
 
   const urgencyClass =
     remainingSeconds <= 600
@@ -50,12 +76,16 @@ export function ExamTimer({
       >
         {formatClock(remainingSeconds)}
       </span>
+      <span role="status" className={timeUp ? undefined : 'sr-only'}>
+        {timeUp && <span className="badge badge--bad">! Time’s up</span>}
+      </span>
       <button
         type="button"
+        disabled={timeUp}
         className={`btn btn-sm ${running ? '' : 'btn-primary'}`}
         onClick={() => setRunning((r) => !r)}
       >
-        {running ? 'Pause' : remainingSeconds === defaultDurationSeconds ? 'Start timer' : 'Resume'}
+        {running ? 'Pause' : unstarted ? 'Start timer' : 'Resume'}
       </button>
       <label htmlFor="exam-duration-select" className="sr-only">
         Set timer preset
@@ -63,20 +93,24 @@ export function ExamTimer({
       <select
         id="exam-duration-select"
         className="select"
-        value={String(Math.round(defaultDurationSeconds / 60))}
+        value=""
         aria-label="Timer duration preset"
         onChange={(e) => {
-          const mins = Number(e.target.value);
-          if (mins > 0) {
+          const seconds = Number(e.target.value);
+          if (seconds > 0) {
             setRunning(false);
-            onTick(mins * 60);
+            onTick(seconds);
           }
         }}
       >
-        <option value="180">3h (180m)</option>
-        <option value="120">2h (120m)</option>
-        <option value="90">90m</option>
-        <option value="60">60m</option>
+        <option value="" disabled>
+          Set time…
+        </option>
+        {PRESETS.map((p) => (
+          <option key={p.seconds} value={p.seconds}>
+            {p.label}
+          </option>
+        ))}
       </select>
       <button
         type="button"

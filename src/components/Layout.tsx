@@ -162,7 +162,10 @@ export function Layout() {
           >
             <span>
               <span className="topbar-optional">Theme: </span>
-              {themeLabel.replace('Theme: ', '')}
+              {themePref === 'system' ? 'Auto' : themePref === 'dark' ? 'Dark' : 'Light'}
+              {themePref === 'system' && (
+                <span className="topbar-detail"> ({effectiveTheme})</span>
+              )}
             </span>
           </button>
         </div>

@@ -119,3 +119,21 @@ test('phase 2: papers 2-3 and new drills render and run against the mocked playg
 
   expect(errors).toEqual([]);
 });
+
+test('papers 4-6 are listed, labelled as practice papers, and open', async ({ page }) => {
+  const papers = [
+    { n: 4, title: 'Outline Editor with Rose Trees & Zippers', file: 'OutlineEditor.hs' },
+    { n: 5, title: 'Lazy Power Series Engine', file: 'PowerSeries.hs' },
+    { n: 6, title: 'Live Leaderboard on a Ranked Search Tree', file: 'Leaderboard.hs' },
+  ];
+  for (const { n, title, file } of papers) {
+    await page.goto('#/exams');
+    const row = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: title }) });
+    await expect(row.getByText(/^Original practice paper, not a real past paper/)).toBeVisible();
+    await row.getByRole('link', { name: `Paper ${n}: ${title}` }).click();
+    const spec = page.getByRole('region', { name: 'Exam specification text' });
+    await expect(spec.getByRole('heading', { name: title })).toBeVisible();
+    await expect(spec.getByText(/^An original 3-hour practice paper, not a real past paper/)).toBeVisible();
+    await expect(page.getByText(file)).toBeVisible();
+  }
+});

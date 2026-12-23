@@ -1,0 +1,486 @@
+id: paper-5
+number: 5
+title: Lazy Power Series Engine
+subtitle: "Original practice paper, not a real past paper: infinite data, numeric typeclass instances, self-referential definitions, and counting problems"
+status: ready
+durationMinutes: 180
+totalMarks: 100
+topics:
+- Laziness & Infinite Data
+- Typeclass Instances (Num, Fractional, Applicative)
+- Higher-Order Functions & Folds
+- Efficiency & Sharing
+overview: >-
+  An original 3-hour practice paper, not a real past paper. A power series is an infinite list of
+  coefficients, which is exactly what lazy evaluation is good at. You build the series type, make it
+  a number with `Num` and `Fractional` instances, define the exponential and trigonometric series in
+  terms of themselves, and use the same machinery to count coins, partitions and trees. All the maths
+  you need is stated in the paper.
+rulesSummary:
+- Do not change the provided type, helpers, or type signatures.
+- Leave unfinished functions as `= undefined` and wrap broken attempts in `{- ... -}`.
+- Every series is infinite. Any function that returns a series must produce each coefficient after finite work, and must never look for the end.
+- Do not add `Eq` or `Show` instances for `Series`. Use `approx` to inspect a series in GHCi.
+- If a run times out, look for a definition that needs its own first coefficient before it has produced it.
+skeletonCode: |
+  module PowerSeries where
+
+  import Data.List (foldl')
+
+  ------------------------------------------------------------------
+  -- Types (do not change)
+
+  -- | An infinite series c0 + c1 x + c2 x^2 + ..., constant term first.
+  -- There is no empty case, so (c :> cs) always matches.
+  -- There are no Eq or Show instances: a series never ends.
+  infixr 5 :>
+  data Series a = a :> Series a
+
+  ------------------------------------------------------------------
+  -- Provided helpers
+
+  -- | The first n coefficients. The tests use this to look inside a series.
+  approx :: Int -> Series a -> [a]
+  approx n _ | n <= 0 = []
+  approx n (c :> cs)  = c : approx (n - 1) cs
+
+  -- | The coefficients 1, 2, 3, ...
+  positives :: Num a => Series a
+  positives = go 1
+    where
+      go n = n :> go (n + 1)
+
+  ------------------------------------------------------------------
+  -- Part 1: Infinite series as data
+
+  fromPoly :: Num a => [a] -> Series a
+  fromPoly = undefined
+
+  generate :: (a -> a) -> a -> Series a
+  generate = undefined
+
+  instance Functor Series where
+    fmap = undefined
+
+  instance Applicative Series where
+    pure  = undefined
+    (<*>) = undefined
+
+  partialSums :: Num a => Series a -> Series a
+  partialSums = undefined
+
+  evalAt :: Num a => Int -> a -> Series a -> a
+  evalAt = undefined
+
+  firstIndex :: (a -> Bool) -> Series a -> Int
+  firstIndex = undefined
+
+  ------------------------------------------------------------------
+  -- Part 2: Arithmetic
+
+  instance Num a => Num (Series a) where
+    (+)         = undefined
+    (*)         = undefined
+    negate      = undefined
+    abs         = undefined
+    signum      = undefined
+    fromInteger = undefined
+
+  instance Fractional a => Fractional (Series a) where
+    (/)          = undefined
+    fromRational = undefined
+
+  compose :: Num a => Series a -> Series a -> Series a
+  compose = undefined
+
+  ------------------------------------------------------------------
+  -- Part 3: Calculus and self-referential series
+
+  derivative :: Num a => Series a -> Series a
+  derivative = undefined
+
+  integral :: Fractional a => a -> Series a -> Series a
+  integral = undefined
+
+  expS, sinS, cosS :: Series Rational
+  expS = undefined
+  sinS = undefined
+  cosS = undefined
+
+  sqrtS :: Fractional a => Series a -> Series a
+  sqrtS = undefined
+
+  ------------------------------------------------------------------
+  -- Part 4: Counting with series
+
+  shift :: Num a => Int -> Series a -> Series a
+  shift = undefined
+
+  repeatable :: Int -> Series Integer -> Series Integer
+  repeatable = undefined
+
+  coinWays :: [Int] -> Series Integer
+  coinWays = undefined
+
+  distinctWays :: [Int] -> Series Integer
+  distinctWays = undefined
+
+  treeCounts :: Series Integer
+  treeCounts = undefined
+
+  partitions :: Series Integer
+  partitions = undefined
+solutionCode: |
+  module PowerSeries where
+
+  import Data.List (foldl')
+
+  ------------------------------------------------------------------
+  -- Types (do not change)
+
+  -- | An infinite series c0 + c1 x + c2 x^2 + ..., constant term first.
+  -- There is no empty case, so (c :> cs) always matches.
+  -- There are no Eq or Show instances: a series never ends.
+  infixr 5 :>
+  data Series a = a :> Series a
+
+  ------------------------------------------------------------------
+  -- Provided helpers
+
+  -- | The first n coefficients. The tests use this to look inside a series.
+  approx :: Int -> Series a -> [a]
+  approx n _ | n <= 0 = []
+  approx n (c :> cs)  = c : approx (n - 1) cs
+
+  -- | The coefficients 1, 2, 3, ...
+  positives :: Num a => Series a
+  positives = go 1
+    where
+      go n = n :> go (n + 1)
+
+  ------------------------------------------------------------------
+  -- Part 1: Infinite series as data
+
+  fromPoly :: Num a => [a] -> Series a
+  fromPoly = foldr (:>) (pure 0)
+
+  generate :: (a -> a) -> a -> Series a
+  generate f x = x :> generate f (f x)
+
+  instance Functor Series where
+    fmap f (c :> cs) = f c :> fmap f cs
+
+  instance Applicative Series where
+    pure c = c :> pure c
+    (f :> fs) <*> (c :> cs) = f c :> (fs <*> cs)
+
+  partialSums :: Num a => Series a -> Series a
+  partialSums = go 0
+    where
+      go acc (c :> cs) = acc' :> go acc' cs
+        where
+          acc' = acc + c
+
+  evalAt :: Num a => Int -> a -> Series a -> a
+  evalAt n x = foldr (\c acc -> c + x * acc) 0 . approx n
+
+  firstIndex :: (a -> Bool) -> Series a -> Int
+  firstIndex ok = go 0
+    where
+      go n (c :> cs)
+        | ok c      = n
+        | otherwise = go (n + 1) cs
+
+  ------------------------------------------------------------------
+  -- Part 2: Arithmetic
+
+  instance Num a => Num (Series a) where
+    f + g = (+) <$> f <*> g
+    (a :> as) * g@(b :> bs) = a * b :> (fmap (a *) bs + as * g)
+    negate = fmap negate
+    abs    = fmap abs
+    signum = fmap signum
+    fromInteger n = fromInteger n :> pure 0
+
+  instance Fractional a => Fractional (Series a) where
+    (a :> as) / (b :> bs) = q
+      where
+        q = a / b :> fmap (/ b) (as - q * bs)
+    fromRational r = fromRational r :> pure 0
+
+  compose :: Num a => Series a -> Series a -> Series a
+  compose (c :> cs) g@(_ :> gs) = c :> gs * compose cs g
+
+  ------------------------------------------------------------------
+  -- Part 3: Calculus and self-referential series
+
+  derivative :: Num a => Series a -> Series a
+  derivative (_ :> cs) = (*) <$> positives <*> cs
+
+  integral :: Fractional a => a -> Series a -> Series a
+  integral c s = c :> ((/) <$> s <*> positives)
+
+  expS, sinS, cosS :: Series Rational
+  expS = integral 1 expS
+  sinS = integral 0 cosS
+  cosS = integral 1 (negate sinS)
+
+  sqrtS :: Fractional a => Series a -> Series a
+  sqrtS s = r
+    where
+      r = integral 1 (derivative s / (2 * r))
+
+  ------------------------------------------------------------------
+  -- Part 4: Counting with series
+
+  shift :: Num a => Int -> Series a -> Series a
+  shift k s = foldr (:>) s (replicate k 0)
+
+  repeatable :: Int -> Series Integer -> Series Integer
+  repeatable k s = r
+    where
+      r = s + shift k r
+
+  coinWays :: [Int] -> Series Integer
+  coinWays = foldr repeatable 1
+
+  distinctWays :: [Int] -> Series Integer
+  distinctWays = foldl' (\s k -> s + shift k s) 1
+
+  treeCounts :: Series Integer
+  treeCounts = 1 :> treeCounts * treeCounts
+
+  partitions :: Series Integer
+  partitions = from 1
+    where
+      -- partitions into parts of size at least k: 1, then k - 1 zeros, then
+      -- coefficients that only need the known prefix of from (k + 1)
+      from k = foldr (:>) (dropS k (repeatable k (from (k + 1)))) (1 : replicate (k - 1) 0)
+
+      dropS :: Int -> Series a -> Series a
+      dropS 0 s         = s
+      dropS n (_ :> cs) = dropS (n - 1) cs
+techniqueNotes:
+- '`Series` has one constructor, so every pattern match is total. That is why the instances need no base case.'
+- 'Watch the difference between `pure 1` (every coefficient is 1) and `1` (the number one, via `fromInteger`). Mixing them up is the most common bug in this paper.'
+- 'Laziness is about when you pattern match. `integral c s = c :> ...` hands over `c` before touching `s`, so `expS = integral 1 expS` works. Writing `integral c (s :> ss) = ...` makes it loop.'
+- 'Name a self-referential result in a `where` (`q`, `r`) so it is shared. Calling the function again inside its own definition starts a new series at every step and throws away the work already done.'
+- '`repeatable` costs O(1) per coefficient because it reuses its own earlier output. Multiplying by an explicit geometric series gives the same answer but costs O(n) per coefficient.'
+- '`partitions` is the hard mark. If it does not come quickly, stub it, collect the other five functions in Part 4, and return to it at the end.'
+- 'Test algebra by comparing prefixes: `approx 10 (a / b * b)` should equal `approx 10 a`.'
+parts:
+- id: part-1
+  label: Part 1
+  title: Infinite Series as Data
+  marks: 20
+  spec: |
+    The series `c0 :> c1 :> c2 :> ...` stands for c0 + c1 x + c2 x^2 + .... A polynomial is a series
+    whose coefficients are 0 from some point on. Coefficients are numbered from 0.
+
+    The `Applicative` instance works position by position, like `zipWith` on two infinite lists:
+
+        approx 4 ((+) <$> positives <*> pure 10) == [11,12,13,14]
+  requirements:
+  - '`fromPoly cs` is the polynomial with the given coefficients, constant term first, followed by zeros. `fromPoly []` is all zeros.'
+  - '`generate f x` has coefficients `x`, `f x`, `f (f x)`, and so on.'
+  - '`fmap` applies a function to every coefficient. `pure c` has every coefficient equal to `c`, and `<*>` applies the function at each position to the value at the same position.'
+  - '`partialSums s` has as its coefficient n the sum of coefficients 0 to n of `s`. It must do one addition per coefficient.'
+  - '`evalAt n x s` is the value at `x` of the first `n` terms of `s` (0 if `n` is 0). It must use O(n) multiplications.'
+  - '`firstIndex ok s` is the index of the first coefficient that satisfies `ok`. You may assume there is one.'
+  hints:
+  - '`fromPoly` is a `foldr` that replaces `(:)` with `(:>)` and the empty list with an infinite tail.'
+  - 'For `partialSums`, carry the running total as an accumulator in a local helper.'
+  - 'For `evalAt`, use the nested form c0 + x (c1 + x (c2 + ...)). This is a `foldr` over `approx n s`.'
+  tests:
+  - name: fromPoly pads with zeros
+    expr: '(approx 5 (fromPoly [1, 2, 3 :: Int]), approx 3 (fromPoly [] :: Series Int))'
+    expected: '([1, 2, 3, 0, 0], [0, 0, 0])'
+  - name: generate iterates a function
+    expr: 'approx 6 (generate (* 2) (1 :: Int))'
+    expected: '[1, 2, 4, 8, 16, 32]'
+  - name: fmap and pure
+    expr: '(approx 4 (fmap show (positives :: Series Int)), approx 3 (pure ''x''))'
+    expected: '(["1", "2", "3", "4"], "xxx")'
+  - name: <*> pairs up positions
+    expr: 'approx 4 ((,) <$> generate not True <*> (positives :: Series Int))'
+    expected: '[(True, 1), (False, 2), (True, 3), (False, 4)]'
+  - name: partialSums
+    expr: 'approx 6 (partialSums (positives :: Series Int))'
+    expected: '[1, 3, 6, 10, 15, 21]'
+  - name: partialSums is linear
+    expr: 'last (approx 20000 (partialSums (positives :: Series Int)))'
+    expected: '200010000'
+  - name: evalAt uses only the first n terms
+    expr: '(evalAt 3 10 (fromPoly [1, 2, 3, 4 :: Int]), evalAt 0 10 (positives :: Series Int))'
+    expected: '(321, 0)'
+  - name: firstIndex
+    expr: 'firstIndex (> 1000) (generate (* 2) (1 :: Int))'
+    expected: '10'
+- id: part-2
+  label: Part 2
+  title: Arithmetic on Series
+  marks: 30
+  spec: |
+    Make `Series a` a number, so that expressions like `f * g - 1` work on whole series. Write `f` as f0 + x F,
+    where f0 is the constant term and F is the rest of the series, and write `g` as g0 + x G. Then:
+
+    - f + g adds coefficients position by position.
+    - f * g = f0 g0 + x (f0 G + F g)
+    - If q = f / g, then q0 = f0 / g0, and the rest of `q` is (F - q G) / g0. The rest of `q` depends on `q` itself.
+    - f(g(x)), when g0 = 0, is f0 + x (G F(g(x))).
+
+    A numeric literal used as a series is a constant polynomial:
+
+        approx 3 (7 :: Series Int) == [7,0,0]
+  requirements:
+  - '`+`, `*` and `negate` follow the rules above. `abs` and `signum` act on each coefficient. `fromInteger n` is the constant polynomial `n`.'
+  - '`/` divides two series, assuming the constant term of the divisor is not 0. The first n coefficients must take O(n^2) operations. `fromRational r` is the constant polynomial `r`.'
+  - '`compose f g` is the series f(g(x)). You may assume the constant term of `g` is 0, and you must not inspect it.'
+  hints:
+  - 'Addition is already in Part 1: `(+) <$> f <*> g`.'
+  - 'In `*`, use an as-pattern for `g` so you can refer to both the whole series and its parts.'
+  - 'For `/`, name the answer `q` in a `where` clause and use `q` inside its own tail. The formula translates directly.'
+  extraImports:
+  - import Data.Ratio ((%))
+  tests:
+  - name: Literals are constant polynomials
+    expr: '(approx 3 (7 :: Series Int), approx 3 (0.5 :: Series Rational))'
+    expected: '([7, 0, 0], [1 % 2, 0, 0])'
+  - name: Addition and subtraction
+    expr: 'approx 4 (positives - fromPoly [1, 1, 1] + 2 :: Series Int)'
+    expected: '[2, 1, 2, 4]'
+  - name: Multiplication of polynomials
+    expr: 'approx 5 (fromPoly [1, 1] * fromPoly [1, -1] * fromPoly [2, 3] :: Series Int)'
+    expected: '[2, 3, -2, -3, 0]'
+  - name: Powers come for free
+    expr: 'approx 6 (fromPoly [1, 1] ^ (4 :: Int) :: Series Integer)'
+    expected: '[1, 4, 6, 4, 1, 0]'
+  - name: Reciprocal of 1 - x - x^2
+    expr: 'approx 10 (1 / fromPoly [1, -1, -1] :: Series Rational)'
+    expected: '[1, 1, 2, 3, 5, 8, 13, 21, 34, 55]'
+  - name: Division when the constant term is not 1
+    expr: 'approx 4 (1 / fromPoly [2, 1] :: Series Rational)'
+    expected: '[1 % 2, (-1) % 4, 1 % 8, (-1) % 16]'
+  - name: Division reaches 120 coefficients
+    expr: 'approx 120 (pure 1 / fromPoly [1, -1] :: Series Rational) == map fromIntegral [1 .. 120 :: Int]'
+    expected: 'True'
+  - name: compose substitutes one series into another
+    expr: 'approx 6 (compose (pure 1) (fromPoly [0, 1, 1]) :: Series Integer)'
+    expected: '[1, 1, 2, 3, 5, 8]'
+  - name: Product of polynomials evaluates to the product of values
+    kind: quickcheck
+    expr: '\as bs x -> let { p = take 8 as; q = take 8 bs; v = evalAt 16 (x :: Integer) } in v (fromPoly p * fromPoly q) == v (fromPoly p) * v (fromPoly q)'
+  - name: Division undoes multiplication
+    kind: quickcheck
+    expr: '\as b bs -> let { toR = fromIntegral :: Int -> Rational; f = fromPoly (map toR as); g = fromPoly (map toR ((if b == 0 then 1 else b) : bs)) } in approx 10 (f * g / g) == approx 10 f'
+- id: part-3
+  label: Part 3
+  title: Calculus and Self-Referential Series
+  marks: 25
+  spec: |
+    Differentiating and integrating a series term by term gives:
+
+    - The derivative of c0 + c1 x + c2 x^2 + c3 x^3 + ... is c1 + 2 c2 x + 3 c3 x^2 + ....
+    - The integral of c0 + c1 x + c2 x^2 + ... with constant term k is k + c0 x + (c1 / 2) x^2 + (c2 / 3) x^3 + ....
+
+    Many functions are fixed by their derivative and their value at 0, which gives a definition of the
+    series in terms of itself:
+
+    - exp is its own derivative, and exp 0 = 1.
+    - The derivative of sin is cos, and sin 0 = 0. The derivative of cos is -sin, and cos 0 = 1.
+    - If r is the square root of s, then the derivative of r is s' / (2 r), where s' is the derivative of s.
+  requirements:
+  - '`derivative s` and `integral k s` follow the rules above. `integral k s` must give its constant term without evaluating `s` at all.'
+  - '`expS`, `sinS` and `cosS` are the series for exp, sin and cos at 0. Define them with `integral`. Do not use factorials.'
+  - '`sqrtS s` is the square root of `s` whose constant term is 1. You may assume the constant term of `s` is 1.'
+  hints:
+  - 'The provided `positives` series holds the multipliers 1, 2, 3, ... that both rules need.'
+  - 'Do not pattern match on the second argument of `integral` on the left of the `=`. Produce the constant term first.'
+  - '`expS` really is one short line. For `sqrtS`, name the answer `r` in a `where` clause and copy the rule.'
+  extraImports:
+  - import Data.Ratio ((%))
+  tests:
+  - name: derivative
+    expr: 'approx 4 (derivative (fromPoly [5, 4, 3, 2]) :: Series Int)'
+    expected: '[4, 6, 6, 0]'
+  - name: integral
+    expr: 'approx 5 (integral 9 (fromPoly [4, 6, 6]) :: Series Rational)'
+    expected: '[9, 4, 3, 2, 0]'
+  - name: integral gives its constant term without evaluating the series
+    expr: 'approx 1 (integral 3 undefined :: Series Rational)'
+    expected: '[3]'
+  - name: expS
+    expr: 'approx 6 expS'
+    expected: '[1, 1, 1 % 2, 1 % 6, 1 % 24, 1 % 120]'
+  - name: sinS and cosS
+    expr: '(approx 6 sinS, approx 6 cosS)'
+    expected: '([0, 1, 0, (-1) % 6, 0, 1 % 120], [1, 0, (-1) % 2, 0, 1 % 24, 0])'
+  - name: sin^2 + cos^2 = 1
+    expr: 'approx 16 (sinS * sinS + cosS * cosS)'
+    expected: '1 : replicate 15 0'
+  - name: exp(x) * exp(-x) = 1
+    expr: 'approx 12 (expS * compose expS (fromPoly [0, -1]))'
+    expected: '1 : replicate 11 0'
+  - name: sqrtS of 1 + x
+    expr: 'approx 5 (sqrtS (fromPoly [1, 1]) :: Series Rational)'
+    expected: '[1, 1 % 2, (-1) % 8, 1 % 16, (-5) % 128]'
+  - name: sqrtS squares back to its argument
+    kind: quickcheck
+    expr: '\cs -> let s = fromPoly (1 : map fromIntegral (cs :: [Int])) :: Series Rational in approx 10 (sqrtS s * sqrtS s) == approx 10 s'
+- id: part-4
+  label: Part 4
+  title: Counting with Series
+  marks: 25
+  spec: |
+    A series can store the answers to a counting problem: coefficient n is the number of ways to make
+    the total n. The series `1` means there is one way to make 0 (use nothing) and no other total.
+
+    Suppose `s` counts the ways to make each total with some set of coins. Now allow one more kind of
+    coin, of value k:
+
+    - If the new coin can be used **at most once**, the new series is s + x^k s.
+    - If it can be used **any number of times**, the new series r satisfies r = s + x^k r: either the new coin is not used, or one is used and the rest is counted by r again.
+
+    A binary tree is either empty or a root with a left and a right subtree. So the series T that counts
+    binary trees by number of nodes satisfies T = 1 + x T^2.
+  requirements:
+  - '`shift k s` is x^k times `s`: it puts `k` zeros in front of `s`. You may assume `k` is at least 0.'
+  - '`repeatable k s` adds an unlimited supply of a coin of value `k` (at least 1) to `s`. It must do one addition per coefficient.'
+  - '`coinWays ks` counts the ways to make each total from unlimited coins with the values in `ks`. `distinctWays ks` does the same when each coin in `ks` can be used at most once. The order of coins within a way does not matter. You may assume the values are positive and all different.'
+  - '`treeCounts` has as its coefficient n the number of binary trees with n nodes.'
+  - '`partitions` has as its coefficient n the number of ways to write n as a sum of positive integers, ignoring order. It is `coinWays` with every positive value allowed. The first n coefficients must take O(n^2) additions.'
+  hints:
+  - '`repeatable` is the rule for r, with r named in a `where` clause. `coinWays` and `distinctWays` are folds starting from `1`.'
+  - '`foldr repeatable 1 [1 ..]` never produces anything, because `repeatable` needs the first coefficient of its argument before it gives its own.'
+  - 'For `partitions`, let P k count sums whose parts are all at least k. The first k coefficients of P k are always 1 followed by k - 1 zeros. Write those down directly, and take only the later coefficients from `repeatable k` applied to P (k + 1).'
+  tests:
+  - name: shift
+    expr: '(approx 5 (shift 2 positives :: Series Int), approx 3 (shift 0 positives :: Series Int))'
+    expected: '([0, 0, 1, 2, 3], [1, 2, 3])'
+  - name: repeatable adds an unlimited coin
+    expr: '(approx 7 (repeatable 3 1), approx 7 (repeatable 2 (repeatable 3 1)))'
+    expected: '([1, 0, 0, 1, 0, 0, 1], [1, 0, 1, 1, 1, 1, 2])'
+  - name: Ways to make a pound from British coins
+    expr: 'approx 101 (coinWays [1, 2, 5, 10, 20, 50, 100]) !! 100'
+    expected: '4563'
+  - name: distinctWays uses each coin at most once
+    expr: 'approx 11 (distinctWays [1, 2, 3, 4])'
+    expected: '[1, 1, 1, 2, 2, 2, 2, 2, 1, 1, 1]'
+  - name: treeCounts
+    expr: 'approx 9 treeCounts'
+    expected: '[1, 1, 2, 5, 14, 42, 132, 429, 1430]'
+  - name: partitions
+    expr: 'approx 11 partitions'
+    expected: '[1, 1, 2, 3, 5, 7, 11, 15, 22, 30, 42]'
+  - name: partitions of 200
+    expr: 'last (approx 201 partitions)'
+    expected: '3972999029388'
+  - name: First total with more than a million partitions
+    expr: 'firstIndex (> 1000000) partitions'
+    expected: '61'
+  - name: Distinct parts are counted by odd parts
+    expr: 'approx 30 (distinctWays [1 .. 30]) == approx 30 (coinWays [1, 3 .. 29])'
+    expected: 'True'
+  - name: coinWays does not depend on the order of the coins
+    kind: quickcheck
+    expr: '\a b c -> let [i, j, k] = zipWith (\o v -> 3 * (v `mod` 6) + o) [1, 2, 3] [a, b, c] in approx 40 (coinWays [i, j, k]) == approx 40 (coinWays [k, i, j])'

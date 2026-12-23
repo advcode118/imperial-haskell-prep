@@ -11,6 +11,9 @@ const ROUTES = [
   { name: 'Paper 1', hash: '#/exams/paper-1' },
   { name: 'Paper 2', hash: '#/exams/paper-2' },
   { name: 'Paper 3', hash: '#/exams/paper-3' },
+  { name: 'Paper 4', hash: '#/exams/paper-4' },
+  { name: 'Paper 5', hash: '#/exams/paper-5' },
+  { name: 'Paper 6', hash: '#/exams/paper-6' },
   { name: 'New Write Drill', hash: '#/drills/map-set/map-group-stable' },
   { name: 'New Predict Drill', hash: '#/drills/fam/fam-ziplist-predict' },
 ];

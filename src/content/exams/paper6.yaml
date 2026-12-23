@@ -1,0 +1,604 @@
+id: paper-6
+number: 6
+title: Live Leaderboard on a Ranked Search Tree
+subtitle: "Original practice paper, not a real past paper: Monoid summaries, a self-balancing search tree, O(log n) rank queries, and a State monad"
+status: ready
+durationMinutes: 180
+totalMarks: 100
+topics:
+- Balanced Binary Search Trees
+- Semigroup, Monoid & User-Defined Typeclasses
+- Record Syntax & Invariants
+- State Monad with Data.Map
+overview: >-
+  An original 3-hour practice paper, not a real past paper. A game needs a leaderboard that can
+  answer "what is my rank?" and "how many points do the top ten have?" without scanning every
+  player. You write a `Monoid` that summarises a group of players, store it at every node of a
+  balanced search tree, use it to answer rank and range queries in O(log n), and drive the result
+  with your own `State` monad.
+rulesSummary:
+- Do not change the provided types, class, helpers, or type signatures.
+- Leave unfinished functions as `= undefined` and wrap broken attempts in `{- ... -}`.
+- Do not import `Control.Monad.State`; the point is to write the instances yourself.
+- Inside the tree functions, read stored summaries with `summary`. Calling `length`, `sum` or `toList` on a subtree is O(n) and loses efficiency marks (`isValid` may use `toList` once).
+- Use the embedded GHCi tab (`:i Monoid`, `:doc foldMap`) as you would in closed-book Lexis.
+skeletonCode: |
+  module Leaderboard where
+
+  import Data.Foldable (toList)
+  import Data.Map (Map)
+  import qualified Data.Map as Map
+  import Data.Maybe (fromMaybe, mapMaybe)
+
+  ------------------------------------------------------------------
+  -- Types (do not change)
+
+  data Player = Player { name :: String, score :: Int }
+    deriving (Eq, Show)
+
+  -- | Facts about a collection: how many items, the sum of their values,
+  -- and the lowest and highest value (Nothing for an empty collection).
+  data Summary = Summary
+    { size   :: Int
+    , total  :: Int
+    , extent :: Maybe (Int, Int)
+    } deriving (Eq, Show)
+
+  -- | Things that can be summarised one at a time.
+  class Measured a where
+    measure :: a -> Summary
+
+  instance Measured Int where
+    measure n = Summary 1 n (Just (n, n))
+
+  -- | A search tree. Every Node stores the Summary of its whole subtree.
+  data Tree a = Leaf | Node Summary (Tree a) a (Tree a)
+    deriving (Eq, Show)
+
+  newtype State s a = State { runState :: s -> (a, s) }
+
+  -- | Each player's score by name, and the same players in ranking order.
+  data Board = Board
+    { scores    :: Map String Int
+    , standings :: Tree Player
+    } deriving (Eq, Show)
+
+  data Event = Award String Int | Leave String | Podium Int | TopTotal Int
+    deriving (Eq, Show)
+
+  data Reply = Ranked Int | Removed Bool | Names [String] | Points Int
+    deriving (Eq, Show)
+
+  emptyBoard :: Board
+  emptyBoard = Board Map.empty Leaf
+
+  ------------------------------------------------------------------
+  -- Provided helpers (used by the tests)
+
+  single :: Int -> Tree Int
+  single n = node Leaf n Leaf
+
+  treeOf :: [Int] -> Tree Int
+  treeOf = foldr insert Leaf
+
+  ------------------------------------------------------------------
+  -- Part 1: Instances and summaries
+
+  instance Ord Player where
+    compare = undefined
+
+  instance Semigroup Summary where
+    (<>) = undefined
+
+  instance Monoid Summary where
+    mempty = undefined
+
+  instance Measured Player where
+    measure = undefined
+
+  summarise :: (Foldable t, Measured a) => t a -> Summary
+  summarise = undefined
+
+  ------------------------------------------------------------------
+  -- Part 2: The balanced tree
+
+  instance Foldable Tree where
+    foldMap = undefined
+
+  summary :: Tree a -> Summary
+  summary = undefined
+
+  node :: Measured a => Tree a -> a -> Tree a -> Tree a
+  node = undefined
+
+  balance :: Measured a => Tree a -> a -> Tree a -> Tree a
+  balance = undefined
+
+  insert :: (Ord a, Measured a) => a -> Tree a -> Tree a
+  insert = undefined
+
+  delete :: (Ord a, Measured a) => a -> Tree a -> Tree a
+  delete = undefined
+
+  isValid :: (Ord a, Measured a) => Tree a -> Bool
+  isValid = undefined
+
+  ------------------------------------------------------------------
+  -- Part 3: Fast queries
+
+  at :: Int -> Tree a -> Maybe a
+  at = undefined
+
+  indexOf :: Ord a => a -> Tree a -> Maybe Int
+  indexOf = undefined
+
+  firstK :: Measured a => Int -> Tree a -> Summary
+  firstK = undefined
+
+  between :: (Ord a, Measured a) => a -> a -> Tree a -> Summary
+  between = undefined
+
+  ------------------------------------------------------------------
+  -- Part 4: A live leaderboard
+
+  instance Functor (State s) where
+    fmap = undefined
+
+  instance Applicative (State s) where
+    pure  = undefined
+    (<*>) = undefined
+
+  instance Monad (State s) where
+    (>>=) = undefined
+
+  gets :: (s -> a) -> State s a
+  gets = undefined
+
+  modify :: (s -> s) -> State s ()
+  modify = undefined
+
+  award :: String -> Int -> State Board Int
+  award = undefined
+
+  leave :: String -> State Board Bool
+  leave = undefined
+
+  handle :: Event -> State Board Reply
+  handle = undefined
+
+  replay :: [Event] -> ([Reply], Board)
+  replay = undefined
+solutionCode: |
+  module Leaderboard where
+
+  import Data.Foldable (toList)
+  import Data.Map (Map)
+  import qualified Data.Map as Map
+  import Data.Maybe (fromMaybe, mapMaybe)
+
+  ------------------------------------------------------------------
+  -- Types (do not change)
+
+  data Player = Player { name :: String, score :: Int }
+    deriving (Eq, Show)
+
+  -- | Facts about a collection: how many items, the sum of their values,
+  -- and the lowest and highest value (Nothing for an empty collection).
+  data Summary = Summary
+    { size   :: Int
+    , total  :: Int
+    , extent :: Maybe (Int, Int)
+    } deriving (Eq, Show)
+
+  -- | Things that can be summarised one at a time.
+  class Measured a where
+    measure :: a -> Summary
+
+  instance Measured Int where
+    measure n = Summary 1 n (Just (n, n))
+
+  -- | A search tree. Every Node stores the Summary of its whole subtree.
+  data Tree a = Leaf | Node Summary (Tree a) a (Tree a)
+    deriving (Eq, Show)
+
+  newtype State s a = State { runState :: s -> (a, s) }
+
+  -- | Each player's score by name, and the same players in ranking order.
+  data Board = Board
+    { scores    :: Map String Int
+    , standings :: Tree Player
+    } deriving (Eq, Show)
+
+  data Event = Award String Int | Leave String | Podium Int | TopTotal Int
+    deriving (Eq, Show)
+
+  data Reply = Ranked Int | Removed Bool | Names [String] | Points Int
+    deriving (Eq, Show)
+
+  emptyBoard :: Board
+  emptyBoard = Board Map.empty Leaf
+
+  ------------------------------------------------------------------
+  -- Provided helpers (used by the tests)
+
+  single :: Int -> Tree Int
+  single n = node Leaf n Leaf
+
+  treeOf :: [Int] -> Tree Int
+  treeOf = foldr insert Leaf
+
+  ------------------------------------------------------------------
+  -- Part 1: Instances and summaries
+
+  instance Ord Player where
+    compare p q = compare (score q) (score p) <> compare (name p) (name q)
+
+  instance Semigroup Summary where
+    Summary n1 t1 e1 <> Summary n2 t2 e2 = Summary (n1 + n2) (t1 + t2) (widen e1 e2)
+      where
+        widen Nothing e = e
+        widen e Nothing = e
+        widen (Just (lo1, hi1)) (Just (lo2, hi2)) = Just (min lo1 lo2, max hi1 hi2)
+
+  instance Monoid Summary where
+    mempty = Summary 0 0 Nothing
+
+  instance Measured Player where
+    measure = measure . score
+
+  summarise :: (Foldable t, Measured a) => t a -> Summary
+  summarise = foldMap measure
+
+  ------------------------------------------------------------------
+  -- Part 2: The balanced tree
+
+  instance Foldable Tree where
+    foldMap _ Leaf           = mempty
+    foldMap f (Node _ l x r) = foldMap f l <> f x <> foldMap f r
+
+  summary :: Tree a -> Summary
+  summary Leaf           = mempty
+  summary (Node s _ _ _) = s
+
+  node :: Measured a => Tree a -> a -> Tree a -> Tree a
+  node l x r = Node (summary l <> measure x <> summary r) l x r
+
+  weight :: Tree a -> Int
+  weight t = size (summary t) + 1
+
+  balance :: Measured a => Tree a -> a -> Tree a -> Tree a
+  balance l x r
+    | weight r > 3 * weight l = leanLeft l x r
+    | weight l > 3 * weight r = leanRight l x r
+    | otherwise               = node l x r
+
+  -- | The right side is too heavy, so move nodes to the left.
+  leanLeft :: Measured a => Tree a -> a -> Tree a -> Tree a
+  leanLeft l x (Node _ m y r)
+    | weight m < 2 * weight r = node (node l x m) y r
+  leanLeft l x (Node _ (Node _ m1 z m2) y r) = node (node l x m1) z (node m2 y r)
+  leanLeft l x r = node l x r
+
+  -- | The left side is too heavy, so move nodes to the right.
+  leanRight :: Measured a => Tree a -> a -> Tree a -> Tree a
+  leanRight (Node _ l y m) x r
+    | weight m < 2 * weight l = node l y (node m x r)
+  leanRight (Node _ l y (Node _ m1 z m2)) x r = node (node l y m1) z (node m2 x r)
+  leanRight l x r = node l x r
+
+  insert :: (Ord a, Measured a) => a -> Tree a -> Tree a
+  insert x Leaf = node Leaf x Leaf
+  insert x t@(Node _ l y r) = case compare x y of
+    LT -> balance (insert x l) y r
+    GT -> balance l y (insert x r)
+    EQ -> t
+
+  delete :: (Ord a, Measured a) => a -> Tree a -> Tree a
+  delete _ Leaf = Leaf
+  delete x (Node _ l y r) = case compare x y of
+    LT -> balance (delete x l) y r
+    GT -> balance l y (delete x r)
+    EQ -> maybe l (\(m, r') -> balance l m r') (popMin r)
+
+  popMin :: Measured a => Tree a -> Maybe (a, Tree a)
+  popMin Leaf = Nothing
+  popMin (Node _ l x r) = case popMin l of
+    Nothing      -> Just (x, r)
+    Just (m, l') -> Just (m, balance l' x r)
+
+  isValid :: (Ord a, Measured a) => Tree a -> Bool
+  isValid t = and (zipWith (<) xs (drop 1 xs)) && nodesOk t
+    where
+      xs = toList t
+      nodesOk Leaf = True
+      nodesOk (Node s l x r) =
+        s == summary l <> measure x <> summary r
+          && weight l <= 3 * weight r && weight r <= 3 * weight l
+          && nodesOk l && nodesOk r
+
+  ------------------------------------------------------------------
+  -- Part 3: Fast queries
+
+  at :: Int -> Tree a -> Maybe a
+  at _ Leaf = Nothing
+  at i (Node _ l x r) = case compare i n of
+    LT -> at i l
+    EQ -> Just x
+    GT -> at (i - n - 1) r
+    where
+      n = size (summary l)
+
+  indexOf :: Ord a => a -> Tree a -> Maybe Int
+  indexOf _ Leaf = Nothing
+  indexOf x (Node _ l y r) = case compare x y of
+    LT -> indexOf x l
+    EQ -> Just n
+    GT -> (+ (n + 1)) <$> indexOf x r
+    where
+      n = size (summary l)
+
+  firstK :: Measured a => Int -> Tree a -> Summary
+  firstK _ Leaf = mempty
+  firstK k (Node _ l x r)
+    | k <= n    = firstK k l
+    | otherwise = summary l <> measure x <> firstK (k - n - 1) r
+    where
+      n = size (summary l)
+
+  between :: (Ord a, Measured a) => a -> a -> Tree a -> Summary
+  between _ _ Leaf = mempty
+  between lo hi (Node _ l x r)
+    | x < lo    = between lo hi r
+    | x > hi    = between lo hi l
+    | otherwise = from l <> measure x <> upTo r
+    where
+      from Leaf = mempty
+      from (Node _ l' y r')
+        | y < lo    = from r'
+        | otherwise = from l' <> measure y <> summary r'
+      upTo Leaf = mempty
+      upTo (Node _ l' y r')
+        | y > hi    = upTo l'
+        | otherwise = summary l' <> measure y <> upTo r'
+
+  ------------------------------------------------------------------
+  -- Part 4: A live leaderboard
+
+  instance Functor (State s) where
+    fmap f (State g) = State $ \s -> let (a, s') = g s in (f a, s')
+
+  instance Applicative (State s) where
+    pure a = State $ \s -> (a, s)
+    sf <*> sa = sf >>= \f -> fmap f sa
+
+  instance Monad (State s) where
+    State g >>= k = State $ \s -> let (a, s') = g s in runState (k a) s'
+
+  gets :: (s -> a) -> State s a
+  gets f = State $ \s -> (f s, s)
+
+  modify :: (s -> s) -> State s ()
+  modify f = State $ \s -> ((), f s)
+
+  award :: String -> Int -> State Board Int
+  award who points = do
+    old <- gets (Map.lookup who . scores)
+    _   <- leave who
+    let p = Player who (fromMaybe 0 old + points)
+    modify $ \b -> Board (Map.insert who (score p) (scores b)) (insert p (standings b))
+    gets (maybe 0 (+ 1) . indexOf p . standings)
+
+  leave :: String -> State Board Bool
+  leave who = do
+    old <- gets (Map.lookup who . scores)
+    case old of
+      Nothing -> pure False
+      Just s  -> do
+        modify $ \b -> Board (Map.delete who (scores b)) (delete (Player who s) (standings b))
+        pure True
+
+  handle :: Event -> State Board Reply
+  handle (Award who points) = Ranked <$> award who points
+  handle (Leave who)        = Removed <$> leave who
+  handle (TopTotal k)       = gets (Points . total . firstK k . standings)
+  handle (Podium k)         = gets (Names . top . standings)
+    where
+      top t = map name (mapMaybe (`at` t) [0 .. min k (size (summary t)) - 1])
+
+  replay :: [Event] -> ([Reply], Board)
+  replay events = runState (traverse handle events) emptyBoard
+techniqueNotes:
+- 'Bank Part 1 quickly. `compare a b <> compare c d` is the idiomatic way to break ties, because `Ordering` is a `Monoid`.'
+- 'Build nodes only with `node` or `balance`. If `Node` appears on the right of an `=` anywhere else, a stored summary is probably about to be wrong.'
+- 'Copy the two rotation pictures onto paper and label the subtrees before coding `balance`. The mirror cases then differ only in the order of the arguments.'
+- 'Write `isValid` before you trust `insert` and `delete`, then check it in GHCi with `isValid (treeOf [1 .. 100])`.'
+- 'In `at`, `indexOf` and `firstK`, bind the size of the left subtree once in a `where`. The three functions share the same shape.'
+- '`between` splits into two one-sided searches once it finds a node inside the range. Each of them can use a whole stored summary at every step, which is what makes it O(log n).'
+- 'Once `State` works, `replay` is a `traverse`. If the instances give you trouble, remember that `fmap` and `<*>` can both be written using `>>=` and `pure`.'
+parts:
+- id: part-1
+  label: Part 1
+  title: Instances and Summaries
+  marks: 15
+  spec: |
+    A `Summary` holds facts about a collection of items: how many there are, the sum of their values,
+    and the lowest and highest value. Two summaries can be combined without looking at the items
+    again, so `Summary` is a `Monoid`.
+
+    The class `Measured` gives the summary of a single item. The instance for `Int` is provided.
+
+        summarise [3, 9, 4 :: Int] == Summary 3 16 (Just (3,9))
+  requirements:
+  - 'The `Ord` instance puts players in ranking order: the **higher** score comes first, and equal scores are ordered by name from A to Z.'
+  - '`a <> b` is the summary of the items of `a` together with those of `b`. `mempty` is the summary of no items.'
+  - 'The value of a `Player` is their score.'
+  - '`summarise` combines the measures of everything in a container.'
+  hints:
+  - '`Ordering` is a `Monoid`: `compare a b <> compare c d` uses the second comparison only if the first is `EQ`.'
+  - 'Combining `extent` has three cases: left is `Nothing`, right is `Nothing`, or both are `Just`.'
+  extraImports:
+  - import Data.List (sort)
+  tests:
+  - name: Players sort by score, then name
+    expr: 'map name (sort [Player "cat" 5, Player "ann" 5, Player "bob" 9, Player "dan" (-1)])'
+    expected: '["bob", "ann", "cat", "dan"]'
+  - name: Summaries combine
+    expr: 'Summary 2 10 (Just (4, 6)) <> Summary 1 5 (Just (5, 5))'
+    expected: 'Summary 3 15 (Just (4, 6))'
+  - name: mempty is the empty summary
+    expr: '(mempty :: Summary, summarise ([] :: [Int]))'
+    expected: '(Summary 0 0 Nothing, Summary 0 0 Nothing)'
+  - name: summarise players
+    expr: 'summarise [Player "ann" 3, Player "bob" (-2), Player "cat" 8]'
+    expected: 'Summary 3 9 (Just (-2, 8))'
+  - name: Monoid laws
+    kind: quickcheck
+    expr: '\as bs cs -> let { s = summarise :: [Int] -> Summary; (x, y, z) = (s as, s bs, s cs) } in (x <> y) <> z == x <> (y <> z) && mempty <> x == x && x <> mempty == x && x <> y == s (as ++ bs)'
+- id: part-2
+  label: Part 2
+  title: The Balanced Tree
+  marks: 35
+  spec: |
+    A `Tree` is a binary search tree without duplicates. Each `Node` stores the `Summary` of
+    everything in its subtree, including its own item. In particular, the number of items in any
+    subtree is known in O(1).
+
+    Let the **weight** of a tree be its size plus 1. A node is balanced if neither child weighs more
+    than 3 times the other. When the right child is too heavy, one of two rotations repairs it. Below,
+    `(l x r)` is a node with item `x`, and lower-case `a` to `d` are subtrees.
+
+        single:   (a x (b y c))
+        becomes   ((a x b) y c)
+
+        double:   (a x ((b z c) y d))
+        becomes   ((a x b) z (c y d))
+
+    In a right child `(m y r)`, use the single rotation if the weight of `m` is less than 2 times the
+    weight of `r`, and the double rotation otherwise. When the left child is too heavy, do the mirror
+    image.
+  requirements:
+  - '`foldMap` visits items in ascending order.'
+  - '`summary t` is the summary of all items in `t`, in O(1). `node l x r` builds a node with the correct stored summary, without any rebalancing.'
+  - '`balance l x r` builds a node from `l`, `x` and `r`, rotating at most once as described. You may assume `l` and `r` are valid and that one of them has gained or lost at most one item since the node was last balanced.'
+  - '`insert x t` adds `x`, or leaves the items unchanged if an equal item is already there. `delete x t` removes the item equal to `x`, or changes nothing if there is none. Both are O(log n) and keep the tree valid.'
+  - 'To delete an item with two non-empty subtrees, replace it with the smallest item of its right subtree.'
+  - '`isValid t` checks that the items are strictly ascending, that every stored summary is correct, and that every node is balanced. It must be O(n).'
+  hints:
+  - 'Write a one-line helper `weight`, then a helper for each side that is too heavy.'
+  - '`insert` is ordinary search tree insertion with `balance` in place of the constructor.'
+  - 'For `delete`, write `popMin :: Measured a => Tree a -> Maybe (a, Tree a)`, which removes the smallest item and rebalances on the way back up.'
+  - 'In `isValid`, compare each stored summary with the summaries stored in its children. Do not recompute it from the items.'
+  extraImports:
+  - import qualified Data.Set as Set
+  tests:
+  - name: node stores a summary and foldMap is in order
+    expr: 'let t = node (node Leaf 2 Leaf) 5 (node Leaf (9 :: Int) Leaf) in (summary t, toList t)'
+    expected: '(Summary 3 16 (Just (2, 9)), [2, 5, 9])'
+  - name: balance uses a single rotation
+    expr: 'balance Leaf 1 (node (single 2) 3 (single 4)) == node (node Leaf 1 (single 2)) 3 (single 4)'
+    expected: 'True'
+  - name: balance uses a double rotation
+    expr: 'balance Leaf 1 (node (node (single 2) 3 (single 4)) 5 Leaf) == node (node Leaf 1 (single 2)) 3 (node (single 4) 5 Leaf)'
+    expected: 'True'
+  - name: balance mirrors both rotations
+    expr: '(balance (node (single 1) 2 (single 3)) 4 Leaf == node (single 1) 2 (node (single 3) 4 Leaf), balance (node Leaf 1 (node (single 2) 3 (single 4))) 5 Leaf == node (node Leaf 1 (single 2)) 3 (node (single 4) 5 Leaf))'
+    expected: '(True, True)'
+  - name: insert ignores a duplicate and delete ignores a missing item
+    expr: 'let t = treeOf [4, 2, 6, 2] in (toList t, toList (delete 5 t), toList (delete 4 t))'
+    expected: '([2, 4, 6], [2, 4, 6], [2, 6])'
+  - name: isValid rejects bad order, bad summaries and bad balance
+    expr: 'map isValid [node (single 3) 2 (single 4), Node (Summary 2 5 (Just (2, 3))) Leaf 2 Leaf, node Leaf 1 (node (single 2) 3 (single 4)), node (single 1) 2 (single 3)]'
+    expected: '[False, False, False, True]'
+  - name: Inserting in order stays balanced
+    expr: 'let { t = treeOf [1 .. 5000]; depth Leaf = 0; depth (Node _ l _ r) = 1 + max (depth l) (depth r) } in (isValid t, size (summary t), depth t <= (20 :: Int))'
+    expected: '(True, 5000, True)'
+  - name: insert and delete agree with Data.Set
+    kind: quickcheck
+    expr: '\xs ys -> let { t = foldr delete (treeOf xs) ys; s = foldr Set.delete (Set.fromList xs) (ys :: [Int]) } in isValid t && toList t == Set.toList s'
+- id: part-3
+  label: Part 3
+  title: Rank and Range Queries
+  marks: 25
+  spec: |
+    The stored summaries let a search skip whole subtrees. If a query needs everything in a subtree,
+    it can use the summary at its root; if it needs nothing from a subtree, it can ignore it.
+    Positions count from 0 in ascending order.
+  requirements:
+  - '`at i t` is the item at position `i`, or `Nothing` if `i` is out of range (including negative).'
+  - '`indexOf x t` is the position of the item equal to `x`, or `Nothing` if there is none.'
+  - '`firstK k t` is the summary of the first `k` items. It is `mempty` if `k` is 0 or less, and covers the whole tree if `k` is larger than its size.'
+  - '`between lo hi t` is the summary of all items `x` with `lo <= x` and `x <= hi`. It is `mempty` if `lo > hi`.'
+  - 'All four are O(log n) on a balanced tree. Do not convert the tree to a list.'
+  hints:
+  - 'If the left subtree has `n` items, then the item at the root has position `n`, and position `i` beyond it is position `i - n - 1` in the right subtree.'
+  - 'For `between`, first search for a node inside the range. To its left you only need the items that are at least `lo`; to its right, only those that are at most `hi`.'
+  - 'Each one-sided search either ignores a child completely or uses its stored `summary`, so it follows a single path down.'
+  tests:
+  - name: at finds each position
+    expr: 'let t = treeOf [30, 10, 50, 20, 40] in map (`at` t) [-1, 0, 2, 4, 5]'
+    expected: '[Nothing, Just 10, Just 30, Just 50, Nothing]'
+  - name: indexOf
+    expr: 'let t = treeOf [30, 10, 50, 20, 40] in map (`indexOf` t) [10, 40, 50, 35]'
+    expected: '[Just 0, Just 3, Just 4, Nothing]'
+  - name: firstK
+    expr: 'let t = treeOf [30, 10, 50, 20, 40] in map (`firstK` t) [-2, 0, 3, 99]'
+    expected: '[mempty, mempty, Summary 3 60 (Just (10, 30)), Summary 5 150 (Just (10, 50))]'
+  - name: between includes both ends
+    expr: 'let t = treeOf [30, 10, 50, 20, 40] in (between 20 40 t, between 21 29 t, between 40 20 t)'
+    expected: '(Summary 3 90 (Just (20, 40)), mempty, mempty)'
+  - name: Queries do not visit the whole tree
+    expr: 'let t = treeOf [1 .. 20000] in (sum [total (firstK k t) - total (between 1 k t) | k <- [1 .. 20000]], length [() | i <- [0 .. 19999], (at i t >>= (`indexOf` t)) == Just i])'
+    expected: '(0, 20000)'
+  - name: Queries agree with the list version
+    kind: quickcheck
+    expr: '\xs k lo hi -> let { t = treeOf xs; ys = toList t } in firstK k t == summarise (take k ys) && between lo hi t == summarise [y | y <- ys, lo <= y, y <= hi]'
+- id: part-4
+  label: Part 4
+  title: Live Leaderboard with a State Monad
+  marks: 25
+  spec: |
+    A `Board` keeps the same players twice: `scores` maps each name to a score, and `standings` holds
+    them in ranking order. The two must always agree. A `State s a` is a function from a state to a
+    result and a new state.
+
+    Each `Event` produces one `Reply`:
+
+    - `Award who points` gives `Ranked r`, where r is the new rank of `who`, counting from 1.
+    - `Leave who` gives `Removed True`, or `Removed False` if there was no such player.
+    - `Podium k` gives `Names ns`, the names of the best `k` players, best first.
+    - `TopTotal k` gives `Points n`, the sum of the best `k` scores.
+  requirements:
+  - 'The `State` instances pass the state from left to right. `gets f` returns `f` of the state without changing it, and `modify f` applies `f` to the state.'
+  - '`award who points` adds `points` (possibly negative) to the score of `who`, who joins with a score of 0 if they are not on the board. It returns their new rank.'
+  - '`leave who` removes a player and says whether they were there.'
+  - '`handle` performs one event. `Podium` and `TopTotal` do not change the board, and cover everyone if `k` is larger than the number of players.'
+  - '`replay` performs the events in order from `emptyBoard`, and returns the replies and the final board.'
+  - '`award`, `leave` and `TopTotal` are O(log n). `Podium k` is O(k log n).'
+  hints:
+  - 'The tree is ordered by score, so to change a score you must delete the old `Player` and insert a new one. `scores` tells you which `Player` to delete.'
+  - '`award` can call `leave` first.'
+  - '`handle` is one line per event using `<$>` or `gets`, and `replay` is `traverse handle` run from `emptyBoard`.'
+  extraImports:
+  - import Data.List (sort)
+  tests:
+  - name: State passes from left to right
+    expr: 'runState (do { x <- gets (+ 1); modify (* 2); y <- gets (+ x); pure (x, y) }) (10 :: Int)'
+    expected: '((11, 31), 20)'
+  - name: Applicative runs effects in order
+    expr: 'runState ((,) <$> (modify (''a'' :) *> gets length) <*> (modify (''b'' :) *> gets id)) ""'
+    expected: '((1, "ba"), "ba")'
+  - name: award returns the new rank
+    expr: 'fst (replay [Award "ann" 5, Award "bob" 9, Award "cat" 5, Award "ann" 5, Award "bob" (-9)])'
+    expected: '[Ranked 1, Ranked 1, Ranked 3, Ranked 1, Ranked 3]'
+  - name: Podium and TopTotal
+    expr: 'fst (replay [Podium 2, TopTotal 3, Award "ann" 4, Award "bob" 6, Award "cat" 6, Podium 2, TopTotal 2, Podium 9, TopTotal 0])'
+    expected: '[Names [], Points 0, Ranked 1, Ranked 1, Ranked 2, Names ["bob", "cat"], Points 12, Names ["bob", "cat", "ann"], Points 0]'
+  - name: leave removes a player from both structures
+    expr: 'let (rs, b) = replay [Award "ann" 4, Award "bob" 6, Leave "bob", Leave "bob", Award "bob" 1] in (rs, scores b, toList (standings b))'
+    expected: '([Ranked 1, Ranked 1, Removed True, Removed False, Ranked 2], Map.fromList [("ann", 4), ("bob", 1)], [Player "ann" 4, Player "bob" 1])'
+  - name: The map and the tree always agree
+    kind: quickcheck
+    expr: '\es -> let { ev (i, p) = if p `mod` 5 == 0 then Leave (who i) else Award (who i) p; who i = "p" ++ show (i `mod` 8); b = snd (replay (map ev (es :: [(Int, Int)]))) } in isValid (standings b) && toList (standings b) == sort [Player n s | (n, s) <- Map.toList (scores b)]'
+  - name: A long game
+    expr: 'let (rs, b) = replay ([Award ("p" ++ show (i * 7919 `mod` 1000)) (i `mod` 97) | i <- [1 .. 5000 :: Int]] ++ [TopTotal 1000]) in (length rs, size (summary (standings b)), last rs == Points (sum [i `mod` 97 | i <- [1 .. 5000]]))'
+    expected: '(5001, 1000, True)'

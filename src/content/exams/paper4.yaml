@@ -1,0 +1,595 @@
+id: paper-4
+number: 4
+title: Outline Editor with Rose Trees & Zippers
+subtitle: "Original practice paper, not a real past paper: tree folds, indentation parsing, zipper navigation, and undoable edit scripts"
+status: ready
+durationMinutes: 180
+totalMarks: 100
+topics:
+- Rose Trees & Folds
+- Zippers
+- Maybe / Either with foldM & traverse
+- Text to Tree Conversion
+overview: >-
+  An original 3-hour practice paper, not a real past paper. You build the core of an outline
+  editor. An outline is a rose tree of headings: first you fold over it, then convert it to and
+  from indented text, then move around inside it with a zipper, and finally run scripts of edits
+  with undo. Parts 1 and 2 are independent of each other; Part 4 needs the zipper from Part 3.
+rulesSummary:
+- Do not change the provided types, examples, or type signatures.
+- Leave unfinished functions as `= undefined` and wrap broken attempts in `{- ... -}`.
+- Every function that can fail says how in its type. Do not use `head`, `fromJust`, `!!`, or `error`.
+- Moving a zipper must not rebuild the whole tree; `left` and `right` are O(1).
+- Use the embedded GHCi tab (`:t foldM`, `:doc span`) as you would in closed-book Lexis.
+skeletonCode: |
+  module OutlineEditor where
+
+  import Control.Applicative ((<|>))
+  import Control.Monad (foldM, zipWithM_)
+  import Data.Char (isSpace)
+  import Data.Maybe (catMaybes)
+
+  ------------------------------------------------------------------
+  -- Types (do not change)
+
+  -- | A rose tree: a label and any number of ordered children.
+  data Rose a = Rose a [Rose a]
+    deriving (Eq, Show)
+
+  type Forest a = [Rose a]
+
+  -- | Child positions from the root, counting from 0. The root is [].
+  type Address = [Int]
+
+  -- | Both carry the 1-based number of the offending line.
+  data OutlineError = OddIndent Int | TooDeep Int
+    deriving (Eq, Show)
+
+  -- | One step of the path from the focus back to the root.
+  data Crumb a = Crumb
+    { before :: [Rose a]   -- ^ siblings left of the focus, NEAREST FIRST
+    , parent :: a          -- ^ label of the parent node
+    , after  :: [Rose a]   -- ^ siblings right of the focus, nearest first
+    } deriving (Eq, Show)
+
+  -- | A subtree in focus; the head of the trail is the innermost step.
+  data Zipper a = Zipper { focus :: Rose a, trail :: [Crumb a] }
+    deriving (Eq, Show)
+
+  data Move = GoDown | GoUp | GoLeft | GoRight
+    deriving (Eq, Show)
+
+  data Change
+    = Rename String | AddChild String | AddAfter String
+    | Delete | Indent | Outdent
+    deriving (Eq, Show)
+
+  data Command = Move Move | Edit Change | Undo
+    deriving (Eq, Show)
+
+  -- | The 1-based position of the failing command, and the command.
+  data ScriptError = Rejected Int Command
+    deriving (Eq, Show)
+
+  ------------------------------------------------------------------
+  -- Provided examples (used by the tests)
+
+  sample :: Rose String
+  sample = Rose "trip"
+    [ Rose "pack" [Rose "boots" [], Rose "map" []]
+    , Rose "travel" [Rose "train" []]
+    , Rose "home" []
+    ]
+
+  -- | bush n has 2^n nodes; its root is labelled n.
+  bush :: Int -> Rose Int
+  bush n = Rose n [bush k | k <- [0 .. n - 1]]
+
+  ------------------------------------------------------------------
+  -- Part 1: Folding rose trees
+
+  instance Functor Rose where
+    fmap = undefined
+
+  instance Foldable Rose where
+    foldMap = undefined
+
+  foldRose :: (a -> [b] -> b) -> Rose a -> b
+  foldRose = undefined
+
+  sizes :: Rose a -> Rose (a, Int)
+  sizes = undefined
+
+  prune :: (a -> Bool) -> Rose a -> Maybe (Rose a)
+  prune = undefined
+
+  addresses :: Rose a -> [(Address, a)]
+  addresses = undefined
+
+  ------------------------------------------------------------------
+  -- Part 2: Reading and showing outlines
+
+  nest :: [(Int, a)] -> Forest a
+  nest = undefined
+
+  outlineLine :: Int -> String -> Either OutlineError (Int, String)
+  outlineLine = undefined
+
+  readOutline :: String -> Either OutlineError (Forest String)
+  readOutline = undefined
+
+  showOutline :: Forest String -> String
+  showOutline = undefined
+
+  ------------------------------------------------------------------
+  -- Part 3: The zipper
+
+  fromRose :: Rose a -> Zipper a
+  fromRose = undefined
+
+  child :: Int -> Zipper a -> Maybe (Zipper a)
+  child = undefined
+
+  up :: Zipper a -> Maybe (Zipper a)
+  up = undefined
+
+  left, right :: Zipper a -> Maybe (Zipper a)
+  left  = undefined
+  right = undefined
+
+  rebuild :: Zipper a -> Rose a
+  rebuild = undefined
+
+  address :: Zipper a -> Address
+  address = undefined
+
+  goTo :: Address -> Rose a -> Maybe (Zipper a)
+  goTo = undefined
+
+  next :: Zipper a -> Maybe (Zipper a)
+  next = undefined
+
+  ------------------------------------------------------------------
+  -- Part 4: Edit scripts with undo
+
+  move :: Move -> Zipper a -> Maybe (Zipper a)
+  move = undefined
+
+  change :: Change -> Zipper String -> Maybe (Zipper String)
+  change = undefined
+
+  runScript :: [Command] -> Rose String -> Either ScriptError (Rose String)
+  runScript = undefined
+solutionCode: |
+  module OutlineEditor where
+
+  import Control.Applicative ((<|>))
+  import Control.Monad (foldM, zipWithM_)
+  import Data.Char (isSpace)
+  import Data.Maybe (catMaybes)
+
+  ------------------------------------------------------------------
+  -- Types (do not change)
+
+  -- | A rose tree: a label and any number of ordered children.
+  data Rose a = Rose a [Rose a]
+    deriving (Eq, Show)
+
+  type Forest a = [Rose a]
+
+  -- | Child positions from the root, counting from 0. The root is [].
+  type Address = [Int]
+
+  -- | Both carry the 1-based number of the offending line.
+  data OutlineError = OddIndent Int | TooDeep Int
+    deriving (Eq, Show)
+
+  -- | One step of the path from the focus back to the root.
+  data Crumb a = Crumb
+    { before :: [Rose a]   -- ^ siblings left of the focus, NEAREST FIRST
+    , parent :: a          -- ^ label of the parent node
+    , after  :: [Rose a]   -- ^ siblings right of the focus, nearest first
+    } deriving (Eq, Show)
+
+  -- | A subtree in focus; the head of the trail is the innermost step.
+  data Zipper a = Zipper { focus :: Rose a, trail :: [Crumb a] }
+    deriving (Eq, Show)
+
+  data Move = GoDown | GoUp | GoLeft | GoRight
+    deriving (Eq, Show)
+
+  data Change
+    = Rename String | AddChild String | AddAfter String
+    | Delete | Indent | Outdent
+    deriving (Eq, Show)
+
+  data Command = Move Move | Edit Change | Undo
+    deriving (Eq, Show)
+
+  -- | The 1-based position of the failing command, and the command.
+  data ScriptError = Rejected Int Command
+    deriving (Eq, Show)
+
+  ------------------------------------------------------------------
+  -- Provided examples (used by the tests)
+
+  sample :: Rose String
+  sample = Rose "trip"
+    [ Rose "pack" [Rose "boots" [], Rose "map" []]
+    , Rose "travel" [Rose "train" []]
+    , Rose "home" []
+    ]
+
+  -- | bush n has 2^n nodes; its root is labelled n.
+  bush :: Int -> Rose Int
+  bush n = Rose n [bush k | k <- [0 .. n - 1]]
+
+  ------------------------------------------------------------------
+  -- Part 1: Folding rose trees
+
+  instance Functor Rose where
+    fmap f (Rose x ts) = Rose (f x) (map (fmap f) ts)
+
+  instance Foldable Rose where
+    foldMap f (Rose x ts) = f x <> foldMap (foldMap f) ts
+
+  foldRose :: (a -> [b] -> b) -> Rose a -> b
+  foldRose f (Rose x ts) = f x (map (foldRose f) ts)
+
+  sizes :: Rose a -> Rose (a, Int)
+  sizes = foldRose (\x ts -> Rose (x, 1 + sum [n | Rose (_, n) _ <- ts]) ts)
+
+  prune :: (a -> Bool) -> Rose a -> Maybe (Rose a)
+  prune ok = foldRose keep
+    where
+      keep x results
+        | ok x || not (null ts) = Just (Rose x ts)
+        | otherwise             = Nothing
+        where
+          ts = catMaybes results
+
+  addresses :: Rose a -> [(Address, a)]
+  addresses = foldRose $ \x below ->
+    ([], x) : [(i : path, y) | (i, found) <- zip [0 ..] below, (path, y) <- found]
+
+  ------------------------------------------------------------------
+  -- Part 2: Reading and showing outlines
+
+  nest :: [(Int, a)] -> Forest a
+  nest [] = []
+  nest ((d, x) : rest) = Rose x (nest below) : nest others
+    where
+      (below, others) = span ((> d) . fst) rest
+
+  outlineLine :: Int -> String -> Either OutlineError (Int, String)
+  outlineLine n l
+    | even indent = Right (indent `div` 2, heading)
+    | otherwise   = Left (OddIndent n)
+    where
+      (spaces, heading) = span (== ' ') l
+      indent            = length spaces
+
+  readOutline :: String -> Either OutlineError (Forest String)
+  readOutline src = do
+    items <- traverse (uncurry outlineLine) numbered
+    let depths = map fst items
+    zipWithM_ checkDepth (map fst numbered) (zip (-1 : depths) depths)
+    pure (nest items)
+    where
+      numbered = [(n, l) | (n, l) <- zip [1 ..] (lines src), not (all isSpace l)]
+      checkDepth n (previous, d)
+        | d > previous + 1 = Left (TooDeep n)
+        | otherwise        = Right ()
+
+  showOutline :: Forest String -> String
+  showOutline = unlines . concatMap (go 0)
+    where
+      go :: Int -> Rose String -> [String]
+      go d (Rose x ts) = (replicate (2 * d) ' ' ++ x) : concatMap (go (d + 1)) ts
+
+  ------------------------------------------------------------------
+  -- Part 3: The zipper
+
+  fromRose :: Rose a -> Zipper a
+  fromRose t = Zipper t []
+
+  child :: Int -> Zipper a -> Maybe (Zipper a)
+  child i (Zipper (Rose x ts) cs)
+    | i < 0     = Nothing
+    | otherwise = case splitAt i ts of
+        (ls, t : rs) -> Just (Zipper t (Crumb (reverse ls) x rs : cs))
+        _            -> Nothing
+
+  up :: Zipper a -> Maybe (Zipper a)
+  up (Zipper _ [])                   = Nothing
+  up (Zipper t (Crumb ls x rs : cs)) = Just (Zipper (Rose x (reverse ls ++ t : rs)) cs)
+
+  left, right :: Zipper a -> Maybe (Zipper a)
+  left (Zipper t (Crumb (l : ls) x rs : cs)) = Just (Zipper l (Crumb ls x (t : rs) : cs))
+  left _                                     = Nothing
+  right (Zipper t (Crumb ls x (r : rs) : cs)) = Just (Zipper r (Crumb (t : ls) x rs : cs))
+  right _                                     = Nothing
+
+  rebuild :: Zipper a -> Rose a
+  rebuild z = maybe (focus z) rebuild (up z)
+
+  address :: Zipper a -> Address
+  address = reverse . map (length . before) . trail
+
+  goTo :: Address -> Rose a -> Maybe (Zipper a)
+  goTo path t = foldM (flip child) (fromRose t) path
+
+  next :: Zipper a -> Maybe (Zipper a)
+  next z = child 0 z <|> climb z
+    where
+      climb y = right y <|> (up y >>= climb)
+
+  ------------------------------------------------------------------
+  -- Part 4: Edit scripts with undo
+
+  move :: Move -> Zipper a -> Maybe (Zipper a)
+  move GoDown  = child 0
+  move GoUp    = up
+  move GoLeft  = left
+  move GoRight = right
+
+  change :: Change -> Zipper String -> Maybe (Zipper String)
+  change (Rename s) (Zipper (Rose _ ts) cs) = Just (Zipper (Rose s ts) cs)
+  change (AddChild s) (Zipper (Rose x ts) cs) =
+    Just (Zipper (Rose s []) (Crumb (reverse ts) x [] : cs))
+  change (AddAfter s) (Zipper t (Crumb ls x rs : cs)) =
+    Just (Zipper (Rose s []) (Crumb (t : ls) x rs : cs))
+  change Delete (Zipper _ (Crumb ls x rs : cs)) = Just $ case (ls, rs) of
+    (_, r : rs')  -> Zipper r (Crumb ls x rs' : cs)
+    (l : ls', []) -> Zipper l (Crumb ls' x [] : cs)
+    ([], [])      -> Zipper (Rose x []) cs
+  change Indent (Zipper t (Crumb (Rose l ts : ls) x rs : cs)) =
+    Just (Zipper t (Crumb (reverse ts) l [] : Crumb ls x rs : cs))
+  change Outdent (Zipper t (Crumb ls x rs : Crumb ls' y rs' : cs)) =
+    Just (Zipper t (Crumb (Rose x (reverse ls ++ rs) : ls') y rs' : cs))
+  change _ _ = Nothing
+
+  -- | The current position, and the zipper from before each edit (latest first).
+  data Session = Session { current :: Zipper String, history :: [Zipper String] }
+
+  step :: Session -> Command -> Maybe Session
+  step (Session z zs) (Move m) = (\z' -> Session z' zs) <$> move m z
+  step (Session z zs) (Edit c) = (\z' -> Session z' (z : zs)) <$> change c z
+  step (Session _ zs) Undo     = case zs of
+    []       -> Nothing
+    z' : zs' -> Just (Session z' zs')
+
+  runScript :: [Command] -> Rose String -> Either ScriptError (Rose String)
+  runScript cmds t = rebuild . current <$> foldM run (Session (fromRose t) []) (zip [1 ..] cmds)
+    where
+      run s (n, c) = maybe (Left (Rejected n c)) Right (step s c)
+techniqueNotes:
+- '`foldRose` replaces a constructor with a function. Once you have it, `sizes`, `prune` and `addresses` are each a single `foldRose`, because the children arrive already processed.'
+- 'In `sizes`, read the child counts off the finished child trees. Calling `length` on each subtree gives the right answer in O(n^2) on a deep tree and loses the efficiency mark.'
+- '`traverse` over the numbered lines stops at the first bad line for you; no hand-written recursion over `Either` is needed.'
+- 'Draw the zipper on paper before Part 3. The left siblings are stored nearest first, which is why `left` and `right` only touch the front of two lists, and why `up` needs a `reverse`.'
+- '`foldM` appears twice with different monads: `Maybe` in `goTo`, and `Either ScriptError` in `runScript`.'
+- 'In `change`, write the cases that work and finish with `change _ _ = Nothing`. Test each constructor in GHCi with `rebuild` as you go; Part 4 marks are mostly in these one-line cases.'
+- Undo is cheap because values are immutable. Keeping the old zipper costs one list cell, not a copy of the tree.
+parts:
+- id: part-1
+  label: Part 1
+  title: Folding Rose Trees
+  marks: 25
+  spec: |
+    A `Rose a` is a label with an ordered list of children. Write the `Functor` and `Foldable`
+    instances and the general fold `foldRose`, then use `foldRose` for three queries.
+
+    For example, with the provided `sample`:
+
+        toList sample
+          == ["trip","pack","boots","map","travel","train","home"]
+        prune (== "map") sample
+          == Just (Rose "trip" [Rose "pack" [Rose "map" []]])
+  requirements:
+  - '`foldMap` visits a label before its children, and children from left to right (pre-order).'
+  - '`foldRose f` replaces every `Rose x ts` by `f x rs`, where `rs` are the results for `ts` in order.'
+  - '`sizes t` keeps the shape of `t` and pairs every label with the number of nodes in the subtree rooted there, counting itself. It must be O(n).'
+  - '`prune ok t` keeps a node if its label satisfies `ok` or if any of its descendants is kept. The result is `Nothing` when no label in `t` satisfies `ok`.'
+  - '`addresses t` lists every label with its `Address`, in pre-order. The root has address `[]` and its second child has address `[1]`.'
+  hints:
+  - '`foldRose f (Rose x ts) = f x (map (foldRose f) ts)`. The two instances have the same shape.'
+  - 'For `sizes`, the second argument of your function is a list of trees that already carry their counts: `[n | Rose (_, n) _ <- ts]`.'
+  - 'For `addresses`, `zip [0 ..]` the child results and put each child index on the front of every path from that child.'
+  extraImports:
+  - import Data.Foldable (toList)
+  tests:
+  - name: foldMap is pre-order
+    expr: 'toList sample'
+    expected: '["trip", "pack", "boots", "map", "travel", "train", "home"]'
+  - name: fmap keeps the shape
+    expr: 'fmap length (Rose "ab" [Rose "c" [], Rose "" [Rose "def" []]])'
+    expected: 'Rose 2 [Rose 1 [], Rose 0 [Rose 3 []]]'
+  - name: foldRose computes the height
+    expr: '(foldRose (\_ hs -> 1 + maximum (0 : hs)) sample, foldRose (\_ hs -> 1 + maximum (0 : hs)) (bush 6)) :: (Int, Int)'
+    expected: '(3, 7)'
+  - name: sizes counts every subtree
+    expr: 'sizes (Rose ''a'' [Rose ''b'' [Rose ''c'' [], Rose ''d'' []], Rose ''e'' []])'
+    expected: "Rose ('a', 5) [Rose ('b', 3) [Rose ('c', 1) [], Rose ('d', 1) []], Rose ('e', 1) []]"
+  - name: sizes is linear on a deep tree
+    expr: 'let deep = foldr (\x t -> Rose x [t]) (Rose 0 []) [1 .. 20000 :: Int] in sum (fmap snd (sizes deep))'
+    expected: '200030001'
+  - name: prune keeps ancestors of matches
+    expr: 'prune (== "map") sample'
+    expected: 'Just (Rose "trip" [Rose "pack" [Rose "map" []]])'
+  - name: prune keeps a matching node without its unmatched children
+    expr: '(prune (== "pack") sample, prune (== "zzz") sample)'
+    expected: '(Just (Rose "trip" [Rose "pack" []]), Nothing)'
+  - name: addresses in pre-order
+    expr: 'addresses sample'
+    expected: '[([], "trip"), ([0], "pack"), ([0, 0], "boots"), ([0, 1], "map"), ([1], "travel"), ([1, 0], "train"), ([2], "home")]'
+  - name: Functor composition law on bushes
+    kind: quickcheck
+    expr: '\n k -> let t = bush (n `mod` 7) in fmap ((+ k) . (* 2)) t == (fmap (+ k) . fmap (* 2)) t'
+- id: part-2
+  label: Part 2
+  title: Reading and Showing Outlines
+  marks: 20
+  spec: |
+    An outline is stored as text with one heading per line, indented by two spaces per level:
+
+        trip
+          pack
+            boots
+          home
+        work
+
+    This is a forest of two trees. Blank lines (nothing but whitespace) are ignored, but they still
+    count when lines are numbered from 1. Only the space character counts as indentation.
+  requirements:
+  - '`nest` turns headings paired with their depths into a forest: each heading owns the headings after it that are strictly deeper, up to the next one that is not. You may assume the first depth is 0 and no depth exceeds the previous one by more than 1.'
+  - '`outlineLine n l` gives the depth and the heading of line number `n`, without its leading spaces. An odd number of leading spaces is `Left (OddIndent n)`.'
+  - '`readOutline` parses a whole outline. If any line has odd indentation, report the first such line.'
+  - 'Otherwise, report the first line that is more than one level deeper than the non-blank line before it with `TooDeep`. The first heading must have depth 0, so it is `TooDeep` if it is indented.'
+  - '`showOutline` is the inverse: two spaces per level, and every line ends in a newline.'
+  hints:
+  - '`span ((> d) . fst) rest` splits off everything that belongs under a heading of depth `d`.'
+  - Number the lines before you drop the blank ones, then `traverse` with `outlineLine`.
+  - 'For `TooDeep`, compare each depth with the one before it by zipping `(-1 : depths)` with `depths`. `zipWithM_` runs a check that returns `Either OutlineError ()`.'
+  tests:
+  - name: nest groups deeper headings under the previous one
+    expr: 'nest [(0, ''a''), (1, ''b''), (2, ''c''), (1, ''d''), (0, ''e'')]'
+    expected: "[Rose 'a' [Rose 'b' [Rose 'c' []], Rose 'd' []], Rose 'e' []]"
+  - name: outlineLine measures the indent
+    expr: '(outlineLine 3 "    boots and socks", outlineLine 4 "   map")'
+    expected: '(Right (2, "boots and socks"), Left (OddIndent 4))'
+  - name: readOutline builds a forest and skips blank lines
+    expr: 'readOutline "trip\n  pack\n\n    boots\n  home\n   \nwork\n"'
+    expected: 'Right [Rose "trip" [Rose "pack" [Rose "boots" []], Rose "home" []], Rose "work" []]'
+  - name: An empty outline is an empty forest
+    expr: 'readOutline "\n  \n"'
+    expected: 'Right []'
+  - name: TooDeep counts blank lines in the line number
+    expr: 'readOutline "a\n\n    b\n"'
+    expected: 'Left (TooDeep 3)'
+  - name: The first heading must not be indented
+    expr: 'readOutline "  a\nb\n"'
+    expected: 'Left (TooDeep 1)'
+  - name: Odd indentation is reported before depth errors
+    expr: 'readOutline "a\n    b\n c\n   d\n"'
+    expected: 'Left (OddIndent 3)'
+  - name: showOutline
+    expr: 'showOutline [Rose "a" [Rose "b" [Rose "c" []], Rose "d" []], Rose "e" []]'
+    expected: '"a\n  b\n    c\n  d\ne\n"'
+  - name: readOutline inverts showOutline
+    kind: quickcheck
+    expr: '\ns -> let f = [fmap show (bush (n `mod` 6)) | n <- take 5 ns] in readOutline (showOutline f) == Right f'
+- id: part-3
+  label: Part 3
+  title: Moving Around with a Zipper
+  marks: 30
+  spec: |
+    A `Zipper` is a tree seen from one of its nodes. It holds the subtree in focus and a trail of
+    `Crumb`s leading back to the root. A crumb stores the parent label and the siblings on each side.
+    Both sibling lists start with the sibling **nearest** to the focus.
+
+    Focusing on `"travel"` in `sample` gives:
+
+        Zipper
+          { focus = Rose "travel" [Rose "train" []]
+          , trail = [ Crumb
+              { before = [Rose "pack" [Rose "boots" [], Rose "map" []]]
+              , parent = "trip"
+              , after  = [Rose "home" []] } ] }
+  requirements:
+  - '`fromRose t` focuses on the root of `t`.'
+  - '`child i z` focuses on child number `i` (from 0) of the current focus, or gives `Nothing` if there is no such child. Negative `i` gives `Nothing`.'
+  - '`up`, `left` and `right` move to the parent and to the adjacent siblings, or give `Nothing` if there is none. `left` and `right` must be O(1).'
+  - '`rebuild z` returns the whole tree, wherever the focus is.'
+  - '`address z` is the `Address` of the focus. `goTo path t` focuses on the node of `t` at `path`, or gives `Nothing` if no such node exists.'
+  - '`next z` moves to the next node of the whole tree in pre-order, or gives `Nothing` at the last node.'
+  hints:
+  - 'In `child`, `splitAt i ts` gives the left siblings in tree order. Reverse them so the nearest is first.'
+  - '`rebuild` goes `up` until it cannot. `goTo` is `foldM` over the path in the `Maybe` monad.'
+  - 'For `next`: try the first child; failing that, the right sibling; failing that, climb until some ancestor has a right sibling. `<|>` on `Maybe` expresses "failing that".'
+  extraImports:
+  - import Data.List (unfoldr)
+  tests:
+  - name: child stores siblings nearest first
+    expr: "child 2 (fromRose (Rose 'r' [Rose 'a' [], Rose 'b' [], Rose 'c' [], Rose 'd' []]))"
+    expected: "Just (Zipper (Rose 'c' []) [Crumb [Rose 'b' [], Rose 'a' []] 'r' [Rose 'd' []]])"
+  - name: child out of range
+    expr: '(child 3 (fromRose sample), child (-1) (fromRose sample))'
+    expected: '(Nothing, Nothing)'
+  - name: left and right move between siblings
+    expr: 'let at p = fmap (\z -> let Rose x _ = focus z in x) p in (at (goTo [1] sample >>= left), at (goTo [1] sample >>= right), at (goTo [0] sample >>= left), at (goTo [2] sample >>= right))'
+    expected: '(Just "pack", Just "home", Nothing, Nothing)'
+  - name: up restores the order of the children
+    expr: 'fmap focus (goTo [2] sample >>= up)'
+    expected: 'Just sample'
+  - name: The root has no parent or siblings
+    expr: '(up (fromRose sample), left (fromRose sample), right (fromRose sample))'
+    expected: '(Nothing, Nothing, Nothing)'
+  - name: goTo follows an address
+    expr: '(fmap focus (goTo [0, 1] sample), fmap focus (goTo [0, 2] sample))'
+    expected: '(Just (Rose "map" []), Nothing)'
+  - name: rebuild keeps a change made deep in the tree
+    expr: 'fmap (\z -> rebuild z { focus = Rose "bus" [] }) (goTo [1, 0] sample)'
+    expected: 'Just (Rose "trip" [Rose "pack" [Rose "boots" [], Rose "map" []], Rose "travel" [Rose "bus" []], Rose "home" []])'
+  - name: next climbs out of a finished branch
+    expr: '(fmap address (goTo [0, 1] sample >>= next), fmap address (goTo [2] sample >>= next))'
+    expected: '(Just [1], Nothing)'
+  - name: Repeated next visits the tree in pre-order
+    kind: quickcheck
+    expr: '\n -> let { t = bush (n `mod` 7); label (Rose x _) = x; zs = unfoldr (fmap (\z -> (z, next z))) (Just (fromRose t)) } in map (label . focus) zs == foldr (:) [] t && all ((== t) . rebuild) zs'
+  - name: address inverts goTo
+    kind: quickcheck
+    expr: '\path -> let p = map (`mod` 4) path in maybe True ((== p) . address) (goTo p (bush 6))'
+- id: part-4
+  label: Part 4
+  title: Edit Scripts with Undo
+  marks: 25
+  spec: |
+    A script is a list of `Command`s: moves, edits, and undo. It starts with the focus on the root.
+    `GoDown` moves to the **first** child.
+
+    The edits, and where the focus goes afterwards:
+
+    - `Rename s` replaces the label in focus. The focus stays.
+    - `AddChild s` adds a new leaf after the existing children and focuses on it.
+    - `AddAfter s` adds a new leaf immediately to the right of the focus and focuses on it.
+    - `Delete` removes the subtree in focus, then focuses on the right sibling, or the left sibling if there is no right one, or the parent if there are no siblings.
+    - `Indent` makes the focus the last child of its left sibling. The focus stays on the moved subtree.
+    - `Outdent` makes the focus the sibling immediately to the right of its parent. Its former siblings all stay under the old parent, in order. The focus stays on the moved subtree.
+  requirements:
+  - '`move` performs one `Move`.'
+  - '`change` performs one edit. It gives `Nothing` when the edit makes no sense: `AddAfter`, `Delete`, `Indent` or `Outdent` at the root, `Indent` with no left sibling, and `Outdent` when the parent is the root.'
+  - '`Undo` returns to the state just before the most recent edit that has not been undone, including where the focus was. Moves are not edits, so they are never undone on their own.'
+  - '`runScript cmds t` returns the whole edited tree. If a command is impossible, including `Undo` with nothing to undo, return `Left (Rejected n c)`, where `c` is the first such command and `n` is its position counting from 1.'
+  hints:
+  - 'Pattern match on the trail: `AddAfter` needs one crumb, `Outdent` needs two. A final `change _ _ = Nothing` covers every impossible edit.'
+  - 'Keep a record with the current zipper and a list of earlier zippers. An edit pushes the old zipper, and `Undo` pops one.'
+  - '`foldM` over `zip [1 ..] cmds` in the `Either ScriptError` monad stops at the first failure.'
+  tests:
+  - name: Rename and AddChild
+    expr: 'runScript [Edit (Rename "holiday"), Edit (AddChild "photos"), Edit (AddChild "print")] (Rose "trip" [Rose "home" []])'
+    expected: 'Right (Rose "holiday" [Rose "home" [], Rose "photos" [Rose "print" []]])'
+  - name: AddAfter goes immediately to the right
+    expr: 'runScript [Move GoDown, Edit (AddAfter "x"), Edit (AddAfter "y")] (Rose "r" [Rose "a" [], Rose "b" []])'
+    expected: 'Right (Rose "r" [Rose "a" [], Rose "x" [], Rose "y" [], Rose "b" []])'
+  - name: Delete chooses right, then left, then parent
+    expr: 'let at p = goTo p (Rose "r" [Rose "a" [], Rose "b" [Rose "c" []]]) >>= change Delete in (fmap focus (at [0]), fmap focus (at [1]), fmap focus (at [1, 0]))'
+    expected: '(Just (Rose "b" [Rose "c" []]), Just (Rose "a" []), Just (Rose "b" []))'
+  - name: Indent makes the last child of the left sibling
+    expr: 'runScript [Move GoDown, Move GoRight, Edit Indent, Edit (Rename "go")] sample'
+    expected: 'Right (Rose "trip" [Rose "pack" [Rose "boots" [], Rose "map" [], Rose "go" [Rose "train" []]], Rose "home" []])'
+  - name: Outdent leaves later siblings under the old parent
+    expr: 'runScript [Move GoDown, Move GoDown, Edit Outdent] sample'
+    expected: 'Right (Rose "trip" [Rose "pack" [Rose "map" []], Rose "boots" [], Rose "travel" [Rose "train" []], Rose "home" []])'
+  - name: Impossible edits
+    expr: '(map (\c -> change c (fromRose sample)) [AddAfter "x", Delete, Indent, Outdent], goTo [0] sample >>= change Indent, goTo [1] sample >>= change Outdent)'
+    expected: '([Nothing, Nothing, Nothing, Nothing], Nothing, Nothing)'
+  - name: Undo restores the tree and the focus
+    expr: 'runScript [Move GoDown, Edit Delete, Move GoRight, Edit (Rename "end"), Undo, Undo, Edit (Rename "bag")] sample'
+    expected: 'Right (Rose "trip" [Rose "bag" [Rose "boots" [], Rose "map" []], Rose "travel" [Rose "train" []], Rose "home" []])'
+  - name: The first impossible command is reported
+    expr: '(runScript [Move GoDown, Move GoLeft, Undo] sample, runScript [Edit Delete] sample, runScript [Edit (Rename "a"), Undo, Undo] sample)'
+    expected: '(Left (Rejected 2 (Move GoLeft)), Left (Rejected 1 (Edit Delete)), Left (Rejected 3 Undo))'
+  - name: Outdent undoes Indent
+    kind: quickcheck
+    expr: '\n i -> let { t = fmap show (bush (2 + n `mod` 5)); z = goTo [1 + i `mod` (1 + n `mod` 5)] t } in (z >>= change Indent >>= change Outdent) == z && z /= Nothing'

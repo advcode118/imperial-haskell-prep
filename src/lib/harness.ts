@@ -62,6 +62,7 @@ export function buildTestHarnessProgram(
 
   const qcHelper = usesQc
     ? [
+        '{-# NOINLINE _ihpRunQC #-}',
         '_ihpRunQC :: IHPQC.Testable prop => String -> prop -> IO ()',
         '_ihpRunQC name prop = do',
         '  res <- IHPEx.try (IHPQC.quickCheckWithResult (IHPQC.stdArgs { IHPQC.chatty = False }) prop) :: IO (Either IHPEx.SomeException IHPQC.Result)',
@@ -77,6 +78,9 @@ export function buildTestHarnessProgram(
     '_ihpOneLine :: String -> String',
     '_ihpOneLine = unwords . lines . map (\\c -> if c == \'\\t\' then \' \' else c)',
     '',
+    // NOINLINE keeps compile time down: the playground stops a run after about
+    // 5 seconds, compilation included.
+    '{-# NOINLINE _ihpRunEq #-}',
     '_ihpRunEq :: (Eq a, Show a) => String -> a -> a -> IO ()',
     '_ihpRunEq name expected actual = do',
     '  res <- IHPEx.try (do',

@@ -11,6 +11,9 @@ import rawTechnique from './technique.yaml';
 import rawPaper1 from './exams/paper1.yaml';
 import rawPaper2 from './exams/paper2.yaml';
 import rawPaper3 from './exams/paper3.yaml';
+import rawPaper4 from './exams/paper4.yaml';
+import rawPaper5 from './exams/paper5.yaml';
+import rawPaper6 from './exams/paper6.yaml';
 
 import rawD1 from './drills/01-trees-adts.yaml';
 import rawD2 from './drills/02-map-set.yaml';
@@ -62,6 +65,9 @@ export const ALL_EXAMS: ExamPaper[] = [
   validateExamPaper(rawPaper1, 'paper1.yaml'),
   validateExamPaper(rawPaper2, 'paper2.yaml'),
   validateExamPaper(rawPaper3, 'paper3.yaml'),
+  validateExamPaper(rawPaper4, 'paper4.yaml'),
+  validateExamPaper(rawPaper5, 'paper5.yaml'),
+  validateExamPaper(rawPaper6, 'paper6.yaml'),
 ];
 
 export function getDrillById(id: string): Drill | undefined {

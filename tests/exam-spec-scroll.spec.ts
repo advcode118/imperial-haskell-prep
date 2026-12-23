@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const PAPERS = ['paper-1', 'paper-2', 'paper-3'];
+const PAPERS = ['paper-1', 'paper-2', 'paper-3', 'paper-4', 'paper-5', 'paper-6'];
 const SIZES = [
   { width: 1280, height: 720 },
   { width: 1440, height: 900 },
@@ -19,6 +19,9 @@ const ROUTES = [
   '#/exams/paper-1',
   '#/exams/paper-2',
   '#/exams/paper-3',
+  '#/exams/paper-4',
+  '#/exams/paper-5',
+  '#/exams/paper-6',
   '#/no-such-page',
 ];
 

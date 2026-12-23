@@ -17,7 +17,7 @@ does not contain the unpublished exam specification or solutions to assessed lab
 - **Drills** (`#/drills`) — exam-critical topics (trees, `Data.Map`/`Data.Set`,
   folds, Functors/Applicatives/Monads, applicative parsing, typeclasses, efficiency
   and compilation safety, GHCi detective work).
-- **Timed papers** (`#/exams`) — original 3-hour Lexis-style long questions.
+- **Timed papers** (`#/exams`) — six original 3-hour Lexis-style practice papers. None is a real past paper.
 - **Exam technique** (`#/technique`) — staff rules from Ed Discussion (compilation
   safety, efficiency marks, Lexis workflow).
 

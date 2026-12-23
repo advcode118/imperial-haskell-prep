@@ -79,7 +79,7 @@ a:hover {
 .shell {
   display: grid;
   grid-template-rows: var(--topbar) 1fr;
-  grid-template-columns: var(--sidebar) 1fr;
+  grid-template-columns: var(--sidebar) minmax(0, 1fr);
   grid-template-areas:
     'topbar topbar'
     'sidebar main';
@@ -92,7 +92,7 @@ a:hover {
 }
 
 .shell.shell--focus {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     'topbar'
     'main';
@@ -168,6 +168,18 @@ a:hover {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.breadcrumb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-shrink: 0;
+}
+
+.breadcrumb-item:last-child {
+  flex-shrink: 1;
+  min-width: 0;
 }
 
 .breadcrumb a {
@@ -539,7 +551,7 @@ kbd {
 /* Cards */
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(15.5rem, 100%), 1fr));
   gap: var(--s-4);
   margin: var(--s-5) 0;
 }
@@ -630,6 +642,10 @@ a.card:hover {
   padding: 0.4rem 0.6rem;
 }
 
+.select {
+  max-width: 100%;
+}
+
 .input--mono,
 .textarea--mono {
   font-family: var(--mono);
@@ -683,7 +699,7 @@ a.card:hover {
 
 @media (max-width: 960px) {
   .shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'topbar'
       'main';
@@ -718,6 +734,38 @@ a.card:hover {
 
   .reading-page {
     padding: var(--s-5) var(--s-4) var(--s-6);
+  }
+}
+
+/* Phones: keep every top bar control, drop the text that does not fit */
+@media (max-width: 700px) {
+  .topbar {
+    gap: var(--s-1);
+    padding: 0 var(--s-2);
+  }
+
+  .topbar .btn {
+    padding-inline: 0.35rem;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    gap: var(--s-1);
+  }
+
+  .breadcrumb,
+  .topbar .btn kbd.topbar-key,
+  .topbar-optional {
+    display: none;
+  }
+
+  /* Still names the home link for screen readers */
+  .brand-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { HaskellEditor } from '../components/Editor';
 import { GhciRepl } from '../components/Repl';
@@ -6,9 +7,10 @@ import { Inline, RichText } from '../components/RichText';
 import { SuiteRunOutput } from '../components/RunOutput';
 import { ExamTimer } from '../components/Timer';
 import { ALL_EXAMS, getExamById } from '../content/load';
-import type { ExamPaper } from '../content/schema';
+import type { ExamPaper, ExamPart } from '../content/schema';
 import { runTestSuite, type SuiteRunResult } from '../lib/harness';
 import type { GhcDiagnostic } from '../lib/runner';
+import { useSpecNavigation } from '../lib/specScroll';
 import {
   getStoreSnapshot,
   saveExamProgress,
@@ -119,7 +121,6 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
   const [code, setCode] = useState<string>(() =>
     saved?.draftCode ? saved.draftCode : paper.skeletonCode,
   );
-  const [activePartIdx, setActivePartIdx] = useState<number>(0);
   const [diagnostics, setDiagnostics] = useState<GhcDiagnostic[]>([]);
   const [suiteResult, setSuiteResult] = useState<SuiteRunResult | null>(null);
   const [runningMessage, setRunningMessage] = useState<string | null>(null);
@@ -129,6 +130,40 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
   const [solutionRevealed, setSolutionRevealed] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
+
+  // The active part is the one in view in the spec (or last jumped to). Every
+  // shared run control targets it and names it.
+  const { navRef, bodyRef, activePartIdx, pinPart, scrollToPart } = useSpecNavigation();
+
+  // Below 960px the page itself scrolls, so each pane keeps its own page offset.
+  const paneScroll = useRef({ spec: 0, work: 0 });
+  const showPane = useCallback(
+    (next: 'spec' | 'work') => {
+      if (next === mobilePane) return;
+      paneScroll.current[mobilePane] = window.scrollY;
+      setMobilePane(next);
+    },
+    [mobilePane],
+  );
+  useLayoutEffect(() => {
+    window.scrollTo({ top: paneScroll.current[mobilePane], behavior: 'instant' });
+  }, [mobilePane]);
+
+  /** On a narrow screen, switch to the work pane at its end, where results appear. */
+  const showResults = useCallback(() => {
+    setBottomTab('tests');
+    showPane('work');
+    paneScroll.current.work = document.documentElement.scrollHeight;
+  }, [showPane]);
+
+  const jumpToPart = useCallback(
+    (index: number) => {
+      // The spec must be laid out before it can be measured and scrolled.
+      flushSync(() => showPane('spec'));
+      scrollToPart(index);
+    },
+    [scrollToPart, showPane],
+  );
 
   const activePart = paper.parts[activePartIdx] ?? paper.parts[0]!;
   const passedSet = new Set(saved?.passedParts ?? []);
@@ -165,17 +200,18 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
         }
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
       if (e.key === '[' && activePartIdx > 0) {
         e.preventDefault();
-        setActivePartIdx((i) => i - 1);
+        jumpToPart(activePartIdx - 1);
       } else if (e.key === ']' && activePartIdx < paper.parts.length - 1) {
         e.preventDefault();
-        setActivePartIdx((i) => i + 1);
+        jumpToPart(activePartIdx + 1);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activePartIdx, paper.parts.length]);
+  }, [activePartIdx, jumpToPart, paper.parts.length]);
 
   const handleCodeChange = (next: string) => {
     setCode(next);
@@ -199,8 +235,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
       if (!part) return;
       const controller = new AbortController();
       abortRef.current = controller;
-      setBottomTab('tests');
-      setMobilePane('work');
+      showResults();
       setRunningMessage(`Running ${part.label} tests on GHC 9.8.4…`);
 
       try {
@@ -226,15 +261,14 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
         setRunningMessage(null);
       }
     },
-    [code, defaultSec, paper.id, paper.parts, runningMessage, saved?.passedParts],
+    [code, defaultSec, paper.id, paper.parts, runningMessage, saved?.passedParts, showResults],
   );
 
   const runAllParts = useCallback(async () => {
     if (runningMessage) return;
     const controller = new AbortController();
     abortRef.current = controller;
-    setBottomTab('tests');
-    setMobilePane('work');
+    showResults();
     setRunningMessage('Running full paper test suite on GHC 9.8.4…');
 
     const allTests = paper.parts.flatMap((p) =>
@@ -281,7 +315,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
       if (abortRef.current === controller) abortRef.current = null;
       setRunningMessage(null);
     }
-  }, [code, defaultSec, paper.id, paper.parts, runningMessage, saved?.passedParts]);
+  }, [code, defaultSec, paper.id, paper.parts, runningMessage, saved?.passedParts, showResults]);
 
   const handleResetSkeleton = () => {
     if (!window.confirm('Reset the exam editor back to the original skeleton?')) return;
@@ -295,7 +329,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - var(--topbar))' }}>
+    <div className="exam-workbench">
       <div className="exam-bar" role="region" aria-label="Exam timer and controls">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
           <h1 style={{ fontSize: 'var(--t-base)', margin: 0 }}>
@@ -333,17 +367,14 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
         </div>
       </div>
 
-      <div
-        className="workbench workbench--spec-left"
-        style={{ height: 'auto', flex: 1, minHeight: 0 }}
-      >
+      <div className="workbench workbench--spec-left">
         <div className="mobile-pane-tabs" role="tablist" aria-label="Exam panes">
           <button
             type="button"
             role="tab"
             className="tab-btn"
             aria-selected={mobilePane === 'spec'}
-            onClick={() => setMobilePane('spec')}
+            onClick={() => showPane('spec')}
           >
             Specification
           </button>
@@ -352,7 +383,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
             role="tab"
             className="tab-btn"
             aria-selected={mobilePane === 'work'}
-            onClick={() => setMobilePane('work')}
+            onClick={() => showPane('work')}
           >
             Editor &amp; Tests
           </button>
@@ -362,79 +393,60 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
           className={`pane pane--left ${mobilePane === 'spec' ? 'is-mobile-active' : ''}`}
           aria-label="Exam specification"
         >
-          <div className="tabbar" role="tablist" aria-label="Exam parts">
-            {paper.parts.map((p, idx) => {
-              const passed = passedSet.has(p.id);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="tab"
-                  className="tab-btn"
-                  aria-selected={idx === activePartIdx}
-                  onClick={() => setActivePartIdx(idx)}
-                >
-                  {passed ? '✓ ' : ''}
-                  {p.label}
-                  <span className="tab-sub">{p.marks} marks</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="pane-body prose">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
-              <span className="badge badge--haskell">
-                {activePart.label} · {activePart.marks} marks
-              </span>
-              {passedSet.has(activePart.id) ? (
-                <span className="badge badge--good">✓ Passed</span>
-              ) : (
-                <span className="badge">○ Not yet passed</span>
-              )}
-            </div>
-
-            <h2 style={{ marginTop: '0.4rem' }}><Inline text={activePart.title} /></h2>
-            <RichText text={activePart.spec} />
-
-            <h3>Requirements</h3>
-            <ul>
-              {activePart.requirements.map((req, i) => (
-                <li key={i}><Inline text={req} /></li>
-              ))}
-            </ul>
-
-            <div style={{ margin: '1rem 0' }}>
+          <nav ref={navRef} className="tabbar spec-nav" aria-label="Exam parts">
+            {paper.parts.map((p, idx) => (
               <button
+                key={p.id}
                 type="button"
-                className="btn btn-primary btn-sm"
-                disabled={!!runningMessage}
-                onClick={() => void runPartTests(activePartIdx)}
+                className="tab-btn"
+                aria-current={idx === activePartIdx ? 'location' : undefined}
+                onClick={() => jumpToPart(idx)}
               >
-                Run {activePart.label} tests ({activePart.tests.length})
+                {passedSet.has(p.id) ? '✓ ' : ''}
+                {p.label}
+                <span className="tab-sub">{p.marks} marks</span>
               </button>
-            </div>
+            ))}
+          </nav>
 
-            {activePart.hints.map((hint, idx) => (
-              <details key={idx} className="disclosure">
-                <summary>Progressive hint {idx + 1}</summary>
-                <div className="disclosure-body"><Inline text={hint} /></div>
-              </details>
+          <div
+            ref={bodyRef}
+            className="pane-body prose spec-doc"
+            role="region"
+            aria-label="Exam specification text"
+            tabIndex={0}
+          >
+            <header>
+              <p className="eyebrow">
+                Paper {paper.number} · {paper.durationMinutes / 60} hours · {paper.totalMarks} marks
+              </p>
+              <h2>{paper.title}</h2>
+              <p><Inline text={paper.overview} /></p>
+              <h3>Exam rules</h3>
+              <ul>
+                {paper.rulesSummary.map((rule, i) => (
+                  <li key={i}><Inline text={rule} /></li>
+                ))}
+              </ul>
+            </header>
+
+            {paper.parts.map((part, idx) => (
+              <ExamPartSection
+                key={part.id}
+                part={part}
+                passed={passedSet.has(part.id)}
+                running={!!runningMessage}
+                onRun={() => {
+                  pinPart(idx);
+                  void runPartTests(idx);
+                }}
+              />
             ))}
 
-            <details className="disclosure">
-              <summary>Exam rules &amp; compilation-safety reminder</summary>
-              <div className="disclosure-body">
-                <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
-                  {paper.rulesSummary.map((r, i) => (
-                    <li key={i}><Inline text={r} /></li>
-                  ))}
-                </ul>
-              </div>
-            </details>
-
-            <div className="callout" style={{ marginTop: '1.25rem' }}>
-              <div className="callout-title">Reference solution &amp; technique notes</div>
+            <section className="callout" aria-labelledby="spec-solution-title">
+              <h2 id="spec-solution-title" className="callout-title">
+                Reference solution &amp; technique notes
+              </h2>
               {!solutionRevealed ? (
                 <div>
                   <p style={{ margin: '0 0 0.6rem 0' }}>
@@ -470,7 +482,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
                   </ul>
                 </div>
               )}
-            </div>
+            </section>
           </div>
         </section>
 
@@ -504,10 +516,11 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
+                title="Ctrl/Cmd+Enter in the editor"
                 disabled={!!runningMessage}
                 onClick={() => void runPartTests(activePartIdx)}
               >
-                Run {activePart.label}
+                Run {activePart.label} tests
               </button>
             </div>
           </div>
@@ -574,10 +587,69 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
             disabled={!!runningMessage}
             onClick={() => void runPartTests(activePartIdx)}
           >
-            Run {activePart.label}
+            Run {activePart.label} tests
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+function ExamPartSection({
+  part,
+  passed,
+  running,
+  onRun,
+}: {
+  part: ExamPart;
+  passed: boolean;
+  running: boolean;
+  onRun: () => void;
+}) {
+  const headingId = `spec-${part.id}`;
+  return (
+    <section className="spec-part" data-spec-part aria-labelledby={headingId}>
+      <div className="spec-part-meta">
+        <span className="badge badge--haskell">
+          {part.label} · {part.marks} marks
+        </span>
+        {passed ? (
+          <span className="badge badge--good">✓ Passed</span>
+        ) : (
+          <span className="badge">○ Not yet passed</span>
+        )}
+      </div>
+
+      <h2 id={headingId} tabIndex={-1}>
+        <span className="sr-only">{part.label}: </span>
+        <Inline text={part.title} />
+      </h2>
+      <RichText text={part.spec} />
+
+      <h3>Requirements</h3>
+      <ul>
+        {part.requirements.map((req, i) => (
+          <li key={i}><Inline text={req} /></li>
+        ))}
+      </ul>
+
+      <div style={{ margin: '1rem 0' }}>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          disabled={running}
+          onClick={onRun}
+        >
+          Run {part.label} tests ({part.tests.length})
+        </button>
+      </div>
+
+      {part.hints.map((hint, idx) => (
+        <details key={idx} className="disclosure">
+          <summary>Progressive hint {idx + 1}</summary>
+          <div className="disclosure-body"><Inline text={hint} /></div>
+        </details>
+      ))}
+    </section>
   );
 }

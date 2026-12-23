@@ -7,6 +7,7 @@ import {
 } from '@codemirror/language';
 import { haskell } from '@codemirror/legacy-modes/mode/haskell';
 import { lintGutter, linter, type Diagnostic } from '@codemirror/lint';
+import { Prec } from '@codemirror/state';
 import { keymap, EditorView } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import type { GhcDiagnostic } from '../lib/runner';
@@ -79,18 +80,21 @@ export function HaskellEditor({
       { delay: 0 },
     );
 
-    const runKeymap = keymap.of([
-      {
-        key: 'Mod-Enter',
-        run: () => {
-          if (onRunShortcut) {
-            onRunShortcut();
-            return true;
-          }
-          return false;
+    // Must outrank the default keymap, where Mod-Enter inserts a blank line.
+    const runKeymap = Prec.highest(
+      keymap.of([
+        {
+          key: 'Mod-Enter',
+          run: () => {
+            if (onRunShortcut) {
+              onRunShortcut();
+              return true;
+            }
+            return false;
+          },
         },
-      },
-    ]);
+      ]),
+    );
 
     return [
       haskellLang,

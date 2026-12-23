@@ -105,14 +105,14 @@ export function Layout() {
             <span className="brand-mark" aria-hidden="true">
               λ
             </span>
-            <span>COMP40009 Prep</span>
+            <span className="brand-text">COMP40009 Prep</span>
           </Link>
 
           <nav className="breadcrumb" aria-label="Breadcrumb">
             {crumbs.map((c, idx) => (
               <span
                 key={`${c.label}-${idx}`}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
+                className="breadcrumb-item"
               >
                 <span className="breadcrumb-sep" aria-hidden="true">
                   /
@@ -144,7 +144,7 @@ export function Layout() {
             onClick={() => setShowJump(true)}
             aria-label="Quick jump (press slash)"
           >
-            Jump <kbd>/</kbd>
+            Jump <kbd className="topbar-key">/</kbd>
           </button>
           <button
             type="button"
@@ -160,7 +160,10 @@ export function Layout() {
             onClick={handleToggleTheme}
             aria-label={`${themeLabel}. Click to switch theme`}
           >
-            {themeLabel}
+            <span>
+              <span className="topbar-optional">Theme: </span>
+              {themeLabel.replace('Theme: ', '')}
+            </span>
           </button>
         </div>
       </header>

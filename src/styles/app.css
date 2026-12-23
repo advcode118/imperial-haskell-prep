@@ -193,7 +193,8 @@
   color: var(--fg);
 }
 
-.tab-btn[aria-selected='true'] {
+.tab-btn[aria-selected='true'],
+.tab-btn[aria-current] {
   color: var(--accent);
   border-bottom-color: var(--accent);
   font-weight: 600;
@@ -207,6 +208,12 @@
   display: flex;
   flex-direction: column;
   background: var(--code-bg);
+}
+
+/* Bound the CodeMirror wrapper so long modules scroll instead of being clipped */
+.editor-wrap > * {
+  flex: 1;
+  min-height: 0;
 }
 
 .editor-wrap .cm-editor {
@@ -650,7 +657,7 @@
 /* Before / After comparison grid */
 .compare-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
   gap: var(--s-3);
   margin: var(--s-3) 0 var(--s-4);
 }
@@ -793,7 +800,7 @@
 }
 
 .card-grid--2 {
-  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
 }
 
 .home-notes {
@@ -858,7 +865,8 @@
   color: var(--muted);
 }
 
-.tab-btn[aria-selected='true'] .tab-sub {
+.tab-btn[aria-selected='true'] .tab-sub,
+.tab-btn[aria-current] .tab-sub {
   color: var(--accent);
 }
 
@@ -1039,4 +1047,103 @@
   padding: var(--s-6) var(--s-5);
   color: var(--muted);
   font-size: var(--t-sm);
+}
+
+/* ------------------------------------------------------------------
+ * Exam workbench: the whole paper as one scrollable document
+ * ------------------------------------------------------------------ */
+
+.exam-workbench {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--topbar));
+}
+
+.exam-workbench > .workbench {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.spec-nav {
+  overflow-x: auto;
+}
+
+.spec-nav .tab-btn {
+  flex-shrink: 0;
+}
+
+.spec-nav .tab-btn:focus-visible,
+.spec-doc:focus-visible {
+  outline-offset: -2px;
+}
+
+.spec-doc {
+  /* Contain the absolutely positioned .sr-only text, or it stretches the page. */
+  position: relative;
+  overflow-wrap: break-word;
+}
+
+.spec-doc h2 {
+  margin-top: var(--s-2);
+}
+
+.spec-part {
+  margin-top: var(--s-6);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+
+.spec-part-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.spec-doc > .callout {
+  margin: var(--s-6) 0 0;
+}
+
+.spec-doc .callout h2.callout-title {
+  font-family: var(--sans);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  margin: 0 0 var(--s-1);
+}
+
+@media (max-width: 960px) {
+  /* The page scrolls here, not the pane, so nothing is nested or cut off. */
+  .exam-workbench,
+  .exam-workbench > .workbench {
+    height: auto;
+  }
+
+  .exam-workbench > .workbench {
+    --pane-tabs: 2.4rem;
+    --run-bar: 3.5rem;
+    flex: none;
+    padding-bottom: var(--run-bar);
+  }
+
+  .exam-workbench .mobile-pane-tabs {
+    height: var(--pane-tabs);
+  }
+
+  .exam-workbench .spec-nav {
+    position: sticky;
+    top: calc(var(--topbar) + var(--pane-tabs));
+    z-index: 20;
+  }
+
+  .spec-doc {
+    overflow: visible;
+  }
+
+  /* The editor and test output still scroll inside a screen-high pane. */
+  .exam-workbench .pane.is-mobile-active:not(.pane--left) {
+    height: calc(100vh - var(--topbar) - var(--pane-tabs) - var(--run-bar));
+    min-height: 38rem;
+  }
 }

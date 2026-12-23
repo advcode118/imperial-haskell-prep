@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Set E2E_PORT to test a preview server you already have running on another port.
+const PORT = process.env.E2E_PORT ?? '4173';
+const BASE_URL = `http://127.0.0.1:${PORT}/imperial-haskell-prep/`;
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -8,7 +12,7 @@ export default defineConfig({
   workers: process.env.CI ? 2 : undefined,
   reporter: [['list']],
   use: {
-    baseURL: 'http://127.0.0.1:4173/imperial-haskell-prep/',
+    baseURL: BASE_URL,
     trace: 'on-first-retry',
   },
   projects: [
@@ -21,8 +25,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173/imperial-haskell-prep/',
+    command: `npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
+    url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,
   },

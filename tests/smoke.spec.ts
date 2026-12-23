@@ -57,8 +57,8 @@ test('smoke: all primary routes render cleanly without console errors', async ({
 
   await page.goto('#/exams/paper-1');
   await expect(page.getByRole('heading', { name: /Paper 1: Binomial Priority Forest Engine/i })).toBeVisible();
-  await expect(page.getByRole('tab', { name: /Part 4/i })).toBeVisible();
-  await page.getByRole('tab', { name: /Part 4/i }).click();
+  await expect(page.getByRole('button', { name: /^Part 4/i })).toBeVisible();
+  await page.getByRole('button', { name: /^Part 4/i }).click();
   await expect(page.getByText(/Priority Job Scheduler/i)).toBeVisible();
 
   // Keyboard shortcuts modal (?) and Quick Jump (/)
@@ -96,12 +96,12 @@ test('phase 2: papers 2-3 and new drills render and run against the mocked playg
   await page.goto('#/exams/paper-2');
   await expect(page.getByRole('heading', { name: /Paper 2: Dependency & Constraint Solver/i })).toBeVisible();
   await expect(page.getByText('DepSolver.hs')).toBeVisible();
-  await page.getByRole('tab', { name: /Part 4/i }).click();
+  await page.getByRole('button', { name: /^Part 4/i }).click();
   await expect(page.getByRole('heading', { name: /Backtracking Solver and Install Plan/i })).toBeVisible();
 
   await page.goto('#/exams/paper-3');
   await expect(page.getByRole('heading', { name: /Paper 3: Mini-DSL Parser & State Evaluator/i })).toBeVisible();
-  await page.getByRole('tab', { name: /Part 3/i }).click();
+  await page.getByRole('button', { name: /^Part 3/i }).click();
   await expect(page.getByRole('heading', { name: /The Eval Monad/i })).toBeVisible();
 
   await page.goto('#/drills');

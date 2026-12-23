@@ -29,7 +29,8 @@ Status never relies on colour alone. Axe contrast is a requirement.
 
 - Work only in this repository.
 - TypeScript, no `any` unless unavoidable.
-- Do not invent a backend. The only network calls are to `play.haskell.org`.
+- Do not invent a backend. The only network calls are to `play.haskell.org`, apart
+  from the past-paper PDFs embedded from `www.doc.ic.ac.uk`.
 - Rate-limit playground requests (1.5s site-wide gap), support cancel, and
   surface compile errors in the editor gutter.
 - Pin GHC **9.8.4**.
@@ -37,8 +38,17 @@ Status never relies on colour alone. Axe contrast is a requirement.
 - After implementing, run `npm install`, typecheck, and a production build.
   Fix errors you introduced.
 - Do not commit `node_modules` or secrets.
-- Do not include solutions to Imperial assessed labs or verbatim exam papers.
-  Original practice material only, inspired by the *skills* staff named.
+- Do not include solutions to Imperial assessed labs.
+- Our own drills and practice papers are original, inspired by the *skills* staff
+  named.
+- Real past papers (Tony Field's January tests, 2009-2025) are a separate group,
+  credited to him and Imperial. Their PDFs are embedded from Imperial's server:
+  never copy a PDF, or text from one, into this repo. Part names, marks and
+  summaries in our own words are fine, as is the author's starter code, credited
+  and changed only as needed to compile. Log each change in
+  `docs/real-papers-starter-changes.md`.
+- The author does not publish solutions to those papers. Never commit or show one,
+  including one written to check tests.
 
 ## Phase 1 scope (you)
 

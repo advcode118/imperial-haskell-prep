@@ -88,7 +88,8 @@ Routes (hash):
 - `/ghci` GHCi workbench
 - `/technique` Exam technique & Lexis survival
 - `/drills` and `/drills/:topic` and question view
-- `/exams` and `/exams/:paperId` timed exam workbench
+- `/exams` and `/exams/:paperId` timed exam workbench (practice papers `paper-1` to
+  `paper-6`, real past papers `real-<year>-<name>`)
 
 CI: Node 22, `npm run check` (typecheck, content schema, production build,
 Playwright/axe). Haskell verification of every program can be added in a later
@@ -97,5 +98,32 @@ deploys `dist` with `actions/upload-pages-artifact` + `actions/deploy-pages@v4`
 on push to `main` (same shape as imperial-kotlin-prep). Lighthouse may be
 informational, not a deploy gate.
 
-This is an unofficial study aid. No verbatim copyrighted past or current exam
-papers, no assessed lab solutions.
+## Real past papers
+
+`src/content/real-papers/papers.yaml` holds the facts about Tony Field's 17 January
+tests (2009-2025): links, marks per part and question, and summaries in our own words.
+`starters/<id>.hs` holds the author's starter code; `docs/real-papers-starter-changes.md`
+logs every change to it. They are typed as `RealPaper` in `src/content/schema.ts` and
+kept in `REAL_PAPERS`, apart from `ALL_EXAMS`. Routes are `/exams/real-<year>-<name>`,
+and progress goes in the same store under that id.
+
+- **PDF.** The spec pane embeds `https://www.doc.ic.ac.uk/~ajf/haskelltests/<dir>/spec.pdf`
+  in an iframe. Imperial sends no `X-Frame-Options` or CSP, so this works, but no CORS
+  headers either, so scripts can't read the file. Where the browser reports no PDF viewer,
+  or the screen is small or touch-first, the pane shows the link and the parts list
+  instead (`src/components/RealSpec.tsx`).
+- **Tests.** A part may have `tests` and `extraImports`, in the same form as in a practice
+  paper. A part without them says "tests not added yet"; running it sends nothing and
+  marks nothing as passed.
+- **Solutions.** There is no field for one. `check:haskell` only compiles the starter with
+  whatever tests exist, and `check:content` rejects solution keys and PDF files.
+- **Clue solving (2023).** The author's module reads a 736 KB `thesaurus.txt`, which the
+  playground doesn't have. The starter holds a 117-entry subset; the change log has the
+  measurements behind that.
+
+Playground limits measured on 23 Dec 2026: a 0.91 MB request was accepted, and a 1.24 MB
+one was refused with HTTP 413 "Program too large".
+
+This is an unofficial study aid. Real past papers are embedded from Imperial's server and
+credited, with no spec text or PDFs copied into the repo and no solutions. No current exam
+papers, and no assessed lab solutions.

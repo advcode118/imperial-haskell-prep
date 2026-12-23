@@ -8,6 +8,8 @@ Live site: <https://advcode118.github.io/imperial-haskell-prep/>
 
 This is an unofficial study aid. It practises the same skills the exam rewards; it
 does not contain the unpublished exam specification or solutions to assessed lab work.
+Past papers are shown from Imperial's own server and credited to their author; this
+repository holds no copies of them and no solutions to them.
 
 ## What's in it
 
@@ -17,7 +19,14 @@ does not contain the unpublished exam specification or solutions to assessed lab
 - **Drills** (`#/drills`) — exam-critical topics (trees, `Data.Map`/`Data.Set`,
   folds, Functors/Applicatives/Monads, applicative parsing, typeclasses, efficiency
   and compilation safety, GHCi detective work).
-- **Timed papers** (`#/exams`) — six original 3-hour Lexis-style practice papers. None is a real past paper.
+- **Timed papers** (`#/exams`) — six original 3-hour Lexis-style practice papers, plus a
+  separate group of 17 real past papers.
+- **Real past papers** (`#/exams`, second group) — the January tests by
+  [Tony Field, Imperial College London](https://wp.doc.ic.ac.uk/ajf/haskell-tests/), 2009
+  to 2025. The specification PDF is embedded from Imperial's server beside the author's
+  starter code, which is adapted to compile as one module
+  ([list of changes](docs/real-papers-starter-changes.md)). Unofficial tests are not added
+  yet, and the author does not publish solutions.
 - **Exam technique** (`#/technique`) — staff rules from Ed Discussion (compilation
   safety, efficiency marks, Lexis workflow).
 
@@ -38,7 +47,7 @@ npm run dev        # http://localhost:5173/imperial-haskell-prep/
 | `npm run test:e2e` | Playwright only (against `dist/` via `vite preview`; playground is mocked) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run check:content` | Schema and inventory checks |
-| `npm run check:haskell` | Compiles and runs every drill starter/solution and exam skeleton/solution with local GHC 9.8.4 (`HASKELL_CHECK=skip` to skip locally) |
+| `npm run check:haskell` | Compiles and runs every drill starter/solution and exam skeleton/solution, and compiles every real past paper's starter code, with local GHC 9.8.4 (`HASKELL_CHECK=skip` to skip locally) |
 | `npm run build` / `npm run preview` | Production build into `dist/` |
 
 The site is a static Vite + React + TypeScript build using hash routing, deployed

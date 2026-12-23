@@ -44,6 +44,22 @@ async function expectActivePart(page: Page, n: number) {
   await expect(parts(page).locator('[aria-current]')).toHaveCount(1);
 }
 
+/** Waits for a scroll animation to end: a key pressed during one can be lost. */
+async function scrollSettled(page: Page) {
+  await spec(page).evaluate(async (doc) => {
+    const offset = () => doc.scrollTop + window.scrollY;
+    let last = offset();
+    let since = performance.now();
+    while (performance.now() - since < 150) {
+      await new Promise(requestAnimationFrame);
+      if (offset() !== last) {
+        last = offset();
+        since = performance.now();
+      }
+    }
+  });
+}
+
 /** Records which test names each submitted program contains; passes nothing. */
 async function mockPlayground(page: Page): Promise<string[]> {
   const programs: string[] = [];
@@ -96,6 +112,7 @@ for (const size of SIZES) {
       await page.mouse.wheel(0, 20_000);
       await expect(last).toBeInViewport(inView);
       await expectActivePart(page, 4);
+      await scrollSettled(page);
       if (size.width <= 960) {
         // Not hidden behind the fixed run bar.
         const lastBox = (await last.boundingBox())!;
@@ -105,19 +122,22 @@ for (const size of SIZES) {
       await page.mouse.wheel(0, -20_000);
       await expect(first).toBeInViewport(inView);
       await expectActivePart(page, 1);
-
+      await scrollSettled(page);
       await doc.focus();
       await expect(doc).toBeFocused();
       await page.keyboard.press('End');
       await expect(last).toBeInViewport(inView);
+      await scrollSettled(page);
       await page.keyboard.press('Home');
       await expect(first).toBeInViewport(inView);
 
       // The pane scrolls on wide screens, the page on narrow ones.
       const offset = () => doc.evaluate((e) => e.scrollTop + window.scrollY);
       await expect.poll(offset).toBe(0);
+      await scrollSettled(page);
       await page.keyboard.press('ArrowDown');
       await expect.poll(offset).toBeGreaterThan(0);
+      await scrollSettled(page);
       await page.keyboard.press('PageDown');
       await expect.poll(offset).toBeGreaterThan(size.height / 4);
     });

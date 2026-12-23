@@ -34,9 +34,24 @@ export type RunStatus =
   | 'ok'
   | 'compile-error'
   | 'runtime-error'
+  | 'timeout'
   | 'rate-limited'
   | 'network-error'
   | 'cancelled';
+
+export const TIMEOUT_MESSAGE =
+  'play.haskell.org stopped this run after its time limit (about 5 seconds). ' +
+  'Your code may loop or be too slow, or the server was busy.';
+
+/** The playground gave no verdict on the program: nothing compiled or ran to completion. */
+export function isRequestFailure(status: RunStatus): boolean {
+  return (
+    status === 'cancelled' ||
+    status === 'timeout' ||
+    status === 'network-error' ||
+    status === 'rate-limited'
+  );
+}
 
 export interface RunResult {
   status: RunStatus;
@@ -221,6 +236,20 @@ export async function runHaskell(
     }
 
     const data = (await response.json()) as Partial<PlaygroundRawSuccess & PlaygroundRawError>;
+
+    // HTTP 200 with {"err":"timeout"}: the 5 s limit covers compiling and running.
+    if (typeof data.err === 'string' && /^timed?[\s-]?out$/i.test(data.err.trim())) {
+      return {
+        status: 'timeout',
+        ec: 1,
+        ghcout: '',
+        sout: '',
+        serr: '',
+        timesecs: 0,
+        errorMessage: TIMEOUT_MESSAGE,
+        diagnostics: [],
+      };
+    }
 
     if (typeof data.err === 'string' && data.err.length > 0) {
       const isRate = /rate|limit|too many|busy/i.test(data.err);

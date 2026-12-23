@@ -1,10 +1,15 @@
 # Architecture (verified 1 Dec 2026)
 
-Default GHC on the playground: **9.8.4** (`opt: "O1"` for runs, `"O0"` for `:t`/`:k`).
+Default GHC on the playground: **9.8.4** (`opt: "O1"` for `main` and GHCi
+expressions, `"O0"` for test suites and `:t`/`:k`).
 API: `POST https://play.haskell.org/submit` with JSON `{ code, version, opt, output }`.
 `output` is `"run"`. Response: `{ ec, ghcout, sout, serr, timesecs }` or `{ err }`.
 CORS is open (`Access-Control-Allow-Origin: *`), including OPTIONS preflight from
 `https://advcode118.github.io`. Site-wide minimum gap between requests: **1500 ms**.
+The server stops a submission after about **5 s**, compilation included, and answers
+HTTP 200 with `{"err":"timeout"}`. Test suites use O0 to stay well under that. If
+"Run all parts" still times out, the exam workbench runs each part as its own request
+and merges the results (`runPaperSuite` in `src/lib/harness.ts`).
 There is no stdin field and no native GHCi process. Emulate a session in the client.
 
 ## GHCi wrappers (live-tested on play.haskell.org)

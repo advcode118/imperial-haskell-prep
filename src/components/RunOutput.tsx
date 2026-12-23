@@ -1,12 +1,81 @@
-import type { SuiteRunResult } from '../lib/harness';
+import type { SuiteRunResult, TestCaseResult } from '../lib/harness';
 import type { RunResult } from '../lib/runner';
+
+function TestCaseList({ cases }: { cases: TestCaseResult[] }) {
+  return (
+    <>
+      {cases.map((tc, idx) => (
+        <div
+          key={`${tc.name}-${idx}`}
+          className={`test-case ${tc.status === 'pass' ? 'test-case--pass' : 'test-case--fail'}`}
+        >
+          <div className="test-case-head">
+            <span>
+              {tc.status === 'pass' ? '✓ Pass' : tc.status === 'error' ? '! Error' : '✕ Fail'} —{' '}
+              {tc.name}
+            </span>
+            <span
+              className={`badge ${
+                tc.status === 'pass' ? 'badge--good' : 'badge--bad'
+              }`}
+            >
+              {tc.status === 'pass' ? 'PASS' : tc.status === 'error' ? 'ERROR' : 'FAIL'}
+            </span>
+          </div>
+          {tc.status === 'fail' && (
+            <div className="test-diff">
+              <div className="test-diff-row test-diff-exp">Expected: {tc.expected}</div>
+              <div className="test-diff-row test-diff-act">Actual:   {tc.actual}</div>
+            </div>
+          )}
+          {tc.status === 'error' && (
+            <div className="test-diff">
+              <div className="test-diff-row test-diff-act">Exception: {tc.message}</div>
+            </div>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function SuiteTimeout({ result, hasParts }: { result: SuiteRunResult; hasParts: boolean }) {
+  return (
+    <div className="test-results" role="alert" tabIndex={0}>
+      <div className="test-summary test-summary--warn">
+        <span>! Time limit reached</span>
+        <span>Nothing new marked as passed</span>
+      </div>
+      <p className="card-desc">
+        {result.errorMessage}
+        {hasParts && ' Try running one part at a time.'}
+      </p>
+      {result.parts && (
+        <>
+          <p className="card-desc">The full run timed out, so each part was run separately:</p>
+          <ul className="card-desc">
+            {result.parts.map((p) => (
+              <li key={p.label}>
+                {p.label}: {p.timedOut ? '! timed out' : `${p.passed} / ${p.total} tests passed`}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <TestCaseList cases={result.cases} />
+    </div>
+  );
+}
 
 export function SuiteRunOutput({
   result,
   runningMessage,
+  hasParts = false,
 }: {
   result: SuiteRunResult | null;
   runningMessage: string | null;
+  /** The suite belongs to a paper whose parts can be run one at a time. */
+  hasParts?: boolean;
 }) {
   if (runningMessage) {
     return (
@@ -40,6 +109,10 @@ export function SuiteRunOutput({
     );
   }
 
+  if (result.runStatus === 'timeout') {
+    return <SuiteTimeout result={result} hasParts={hasParts} />;
+  }
+
   if (result.runStatus === 'rate-limited' || result.runStatus === 'network-error') {
     return (
       <div className="test-results" role="alert">
@@ -68,7 +141,7 @@ export function SuiteRunOutput({
   }
 
   return (
-    <div className="test-results" role="status" aria-live="polite">
+    <div className="test-results" role="status" aria-live="polite" tabIndex={0}>
       <div
         className={`test-summary ${
           result.allPassed ? 'test-summary--good' : 'test-summary--bad'
@@ -80,37 +153,7 @@ export function SuiteRunOutput({
         <span>{result.timesecs.toFixed(2)}s</span>
       </div>
 
-      {result.cases.map((tc, idx) => (
-        <div
-          key={`${tc.name}-${idx}`}
-          className={`test-case ${tc.status === 'pass' ? 'test-case--pass' : 'test-case--fail'}`}
-        >
-          <div className="test-case-head">
-            <span>
-              {tc.status === 'pass' ? '✓ Pass' : tc.status === 'error' ? '! Error' : '✕ Fail'} —{' '}
-              {tc.name}
-            </span>
-            <span
-              className={`badge ${
-                tc.status === 'pass' ? 'badge--good' : 'badge--bad'
-              }`}
-            >
-              {tc.status === 'pass' ? 'PASS' : tc.status === 'error' ? 'ERROR' : 'FAIL'}
-            </span>
-          </div>
-          {tc.status === 'fail' && (
-            <div className="test-diff">
-              <div className="test-diff-row test-diff-exp">Expected: {tc.expected}</div>
-              <div className="test-diff-row test-diff-act">Actual:   {tc.actual}</div>
-            </div>
-          )}
-          {tc.status === 'error' && (
-            <div className="test-diff">
-              <div className="test-diff-row test-diff-act">Exception: {tc.message}</div>
-            </div>
-          )}
-        </div>
-      ))}
+      <TestCaseList cases={result.cases} />
 
       {result.cases.length === 0 && (result.serr || result.ghcout) && (
         <pre>{[result.ghcout, result.serr].filter(Boolean).join('\n')}</pre>
@@ -154,11 +197,22 @@ export function MainRunOutput({
       </div>
     );
   }
-  if (result.status === 'rate-limited' || result.status === 'network-error') {
+  if (
+    result.status === 'timeout' ||
+    result.status === 'rate-limited' ||
+    result.status === 'network-error'
+  ) {
     return (
       <div className="test-results" role="alert">
         <div className="test-summary test-summary--warn">
-          <span>! {result.status === 'rate-limited' ? 'Rate-limited' : 'Unreachable'}</span>
+          <span>
+            !{' '}
+            {result.status === 'timeout'
+              ? 'Time limit reached'
+              : result.status === 'rate-limited'
+                ? 'Rate-limited'
+                : 'Unreachable'}
+          </span>
         </div>
         <p className="card-desc">{result.errorMessage}</p>
       </div>

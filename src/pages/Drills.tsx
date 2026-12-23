@@ -372,7 +372,11 @@ function WriteDrillWorkbench({
           res.allPassed ? 'solved' : 'missed',
           code,
         );
-      } else if (res.runStatus === 'compile-error' || res.runStatus === 'runtime-error') {
+      } else if (
+        res.runStatus === 'compile-error' ||
+        res.runStatus === 'runtime-error' ||
+        res.runStatus === 'timeout'
+      ) {
         recordDrillOutcome(drill.id, 'attempted', code);
       }
     } finally {

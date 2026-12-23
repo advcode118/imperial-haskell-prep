@@ -1,6 +1,6 @@
 import { assembleProgram } from './haskell';
 import { formatBrowse, formatDoc, formatInfo } from './reference';
-import { runHaskell, type GhcDiagnostic, type RunStatus } from './runner';
+import { isRequestFailure, runHaskell, type GhcDiagnostic, type RunStatus } from './runner';
 
 export interface GhciSessionState {
   loadedModuleSource: string;
@@ -116,7 +116,7 @@ async function runTypeQuery(
     onStatus,
   });
 
-  if (res.status === 'cancelled' || res.status === 'network-error' || res.status === 'rate-limited') {
+  if (isRequestFailure(res.status)) {
     return {
       output: res.errorMessage ?? 'Playground request failed.',
       kind: 'error',
@@ -175,7 +175,7 @@ async function runKindQuery(
     onStatus,
   });
 
-  if (res.status === 'cancelled' || res.status === 'network-error' || res.status === 'rate-limited') {
+  if (isRequestFailure(res.status)) {
     return {
       output: res.errorMessage ?? 'Playground request failed.',
       kind: 'error',
@@ -223,7 +223,7 @@ export async function loadModuleIntoSession(
     onStatus,
   });
 
-  if (res.status === 'cancelled' || res.status === 'network-error' || res.status === 'rate-limited') {
+  if (isRequestFailure(res.status)) {
     return {
       output: res.errorMessage ?? 'Could not reach playground.',
       kind: 'error',
@@ -387,7 +387,7 @@ export async function executeGhciCommand(opts: {
       maxUserLine: assembled.maxUserLine,
       onStatus,
     });
-    if (res.status === 'cancelled' || res.status === 'network-error' || res.status === 'rate-limited') {
+    if (isRequestFailure(res.status)) {
       return {
         output: res.errorMessage ?? 'Playground request failed.',
         kind: 'error',
@@ -431,11 +431,7 @@ export async function executeGhciCommand(opts: {
     onStatus,
   });
 
-  if (
-    firstRes.status === 'cancelled' ||
-    firstRes.status === 'network-error' ||
-    firstRes.status === 'rate-limited'
-  ) {
+  if (isRequestFailure(firstRes.status)) {
     return {
       output: firstRes.errorMessage ?? 'Playground request failed.',
       kind: 'error',
@@ -496,7 +492,7 @@ export async function executeGhciCommand(opts: {
         };
       }
       return {
-        output: bareRes.ghcout.trim() || bareRes.serr.trim() || 'IO action failed.',
+        output: bareRes.ghcout.trim() || bareRes.serr.trim() || bareRes.errorMessage || 'IO action failed.',
         kind: 'error',
         nextSession: session,
         diagnostics: bareRes.diagnostics,
@@ -505,7 +501,7 @@ export async function executeGhciCommand(opts: {
     }
 
     return {
-      output: ioRes.serr.trim() || ioRes.ghcout.trim() || 'IO evaluation failed.',
+      output: ioRes.serr.trim() || ioRes.ghcout.trim() || ioRes.errorMessage || 'IO evaluation failed.',
       kind: 'error',
       nextSession: session,
       diagnostics: ioRes.diagnostics,

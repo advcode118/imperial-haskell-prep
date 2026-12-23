@@ -8,7 +8,7 @@ import { SuiteRunOutput } from '../components/RunOutput';
 import { ExamTimer } from '../components/Timer';
 import { ALL_EXAMS, getExamById } from '../content/load';
 import type { ExamPaper, ExamPart } from '../content/schema';
-import { runTestSuite, type SuiteRunResult } from '../lib/harness';
+import { runPaperSuite, runTestSuite, type SuiteRunResult } from '../lib/harness';
 import type { GhcDiagnostic } from '../lib/runner';
 import { useSpecNavigation } from '../lib/specScroll';
 import {
@@ -271,43 +271,21 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
     showResults();
     setRunningMessage('Running full paper test suite on GHC 9.8.4…');
 
-    const allTests = paper.parts.flatMap((p) =>
-      p.tests.map((t) => ({
-        ...t,
-        name: `[${p.label}] ${t.name}`,
-      })),
-    );
-    const allExtraImports = Array.from(
-      new Set(paper.parts.flatMap((p) => p.extraImports ?? [])),
-    );
-
     try {
-      const res = await runTestSuite({
+      const { result, passedPartIds } = await runPaperSuite({
         userSource: code,
-        tests: allTests,
-        extraImports: allExtraImports,
+        parts: paper.parts,
         signal: controller.signal,
         onStatus: (s) => setRunningMessage(s),
       });
-      setSuiteResult(res);
-      setDiagnostics(res.diagnostics);
+      setSuiteResult(result);
+      setDiagnostics(result.diagnostics);
 
-      if (res.runStatus === 'ok') {
-        const newlyPassed: string[] = [];
-        for (const p of paper.parts) {
-          const prefix = `[${p.label}] `;
-          const partCases = res.cases.filter((c) => c.name.startsWith(prefix));
-          if (
-            partCases.length === p.tests.length &&
-            partCases.every((c) => c.status === 'pass')
-          ) {
-            newlyPassed.push(p.id);
-          }
-        }
-        const merged = Array.from(new Set([...(saved?.passedParts ?? []), ...newlyPassed]));
+      if (result.runStatus === 'ok') {
+        // The draft is saved on every edit. Saving `code` here would undo edits
+        // made while the run was in progress.
         saveExamProgress(paper.id, {
-          draftCode: code,
-          passedParts: merged,
+          passedParts: Array.from(new Set([...(saved?.passedParts ?? []), ...passedPartIds])),
           defaultDurationSeconds: defaultSec,
         });
       }
@@ -558,7 +536,7 @@ function ReadyExamWorkbench({ paper }: { paper: ExamPaper }) {
                 </button>
               </div>
               {bottomTab === 'tests' ? (
-                <SuiteRunOutput result={suiteResult} runningMessage={runningMessage} />
+                <SuiteRunOutput result={suiteResult} runningMessage={runningMessage} hasParts />
               ) : (
                 <GhciRepl
                   editorSource={code}

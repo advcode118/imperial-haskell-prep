@@ -1,5 +1,5 @@
 import { assembleProgram, type AssembledProgram } from './haskell';
-import { runHaskell, type GhcDiagnostic, type RunStatus } from './runner';
+import { TIMEOUT_MESSAGE, runHaskell, type GhcDiagnostic, type RunStatus } from './runner';
 
 export interface HarnessTestSpec {
   name: string;
@@ -28,6 +28,22 @@ export interface SuiteRunResult {
   errorMessage?: string;
   diagnostics: GhcDiagnostic[];
   timesecs: number;
+  /** Set when a full-paper run fell back to one request per part. */
+  parts?: PartRunSummary[];
+}
+
+export interface PartRunSummary {
+  label: string;
+  passed: number;
+  total: number;
+  timedOut: boolean;
+}
+
+export interface PaperPartSpec {
+  id: string;
+  label: string;
+  tests: HarnessTestSpec[];
+  extraImports?: string[];
 }
 
 function escapeHsString(s: string): string {
@@ -144,7 +160,9 @@ export async function runTestSuite(opts: {
   );
 
   const raw = await runHaskell(assembled.code, {
-    opt: 'O1',
+    // Tests compare results, not speed. O0 compiles large papers far faster,
+    // which leaves room under the playground's limit of about 5 seconds.
+    opt: 'O0',
     signal: opts.signal,
     lineOffset: assembled.lineOffset,
     maxUserLine: assembled.maxUserLine,
@@ -182,4 +200,104 @@ export async function runTestSuite(opts: {
     diagnostics: raw.diagnostics,
     timesecs: raw.timesecs,
   };
+}
+
+/**
+ * Runs every part of a paper in one request. If the playground stops that run
+ * at its time limit, runs each part as its own request (spaced by the site
+ * rate limiter) and merges the results into what one combined run would give:
+ * a compile error in any part is the whole result, and a crash hides every
+ * test after it. If a part still times out the merged status is 'timeout', so
+ * no part counts as passed, but the finished parts' results are kept.
+ */
+export async function runPaperSuite(opts: {
+  userSource: string;
+  parts: PaperPartSpec[];
+  signal?: AbortSignal;
+  onStatus?: (message: string) => void;
+}): Promise<{ result: SuiteRunResult; passedPartIds: string[] }> {
+  const { userSource, signal, onStatus } = opts;
+  const parts = opts.parts.map((p) => ({
+    id: p.id,
+    label: p.label,
+    tests: p.tests.map((t) => ({ ...t, name: `[${p.label}] ${t.name}` })),
+  }));
+  // Separate runs use the same imports, so user code sees the same names in scope.
+  const extraImports = Array.from(new Set(opts.parts.flatMap((p) => p.extraImports ?? [])));
+  const total = parts.reduce((n, p) => n + p.tests.length, 0);
+
+  const finish = (result: SuiteRunResult) => ({
+    result,
+    passedPartIds:
+      result.runStatus === 'ok'
+        ? parts
+            .filter((p) => {
+              const cases = result.cases.filter((c) => c.name.startsWith(`[${p.label}] `));
+              return cases.length === p.tests.length && cases.every((c) => c.status === 'pass');
+            })
+            .map((p) => p.id)
+        : [],
+  });
+
+  const combined = await runTestSuite({
+    userSource,
+    tests: parts.flatMap((p) => p.tests),
+    extraImports,
+    signal,
+    onStatus,
+  });
+  if (combined.runStatus !== 'timeout') return finish(combined);
+
+  const runs: SuiteRunResult[] = [];
+  const summaries: PartRunSummary[] = [];
+  for (const [i, part] of parts.entries()) {
+    const progress = `Full run timed out; running parts separately… ${part.label} (${i + 1} of ${parts.length})`;
+    onStatus?.(progress);
+    const run = await runTestSuite({
+      userSource,
+      tests: part.tests,
+      extraImports,
+      signal,
+      onStatus: (s) => onStatus?.(`${progress}: ${s}`),
+    });
+    if (
+      run.runStatus === 'cancelled' ||
+      run.runStatus === 'compile-error' ||
+      run.runStatus === 'network-error' ||
+      run.runStatus === 'rate-limited'
+    ) {
+      return finish({ ...run, total });
+    }
+    runs.push(run);
+    summaries.push({
+      label: part.label,
+      passed: run.passed,
+      total: run.total,
+      timedOut: run.runStatus === 'timeout',
+    });
+    if (run.runStatus === 'runtime-error') break;
+  }
+
+  const cases = runs.flatMap((r) => r.cases);
+  const passed = cases.filter((c) => c.status === 'pass').length;
+  const runStatus: RunStatus = summaries.some((s) => s.timedOut)
+    ? 'timeout'
+    : (runs.at(-1)?.runStatus ?? 'ok');
+  const joinText = (key: 'ghcout' | 'serr') =>
+    Array.from(new Set(runs.map((r) => r[key].trim()).filter(Boolean))).join('\n');
+
+  return finish({
+    runStatus,
+    cases,
+    passed,
+    total,
+    allPassed: runStatus === 'ok' && cases.length === total && passed === total,
+    ghcout: joinText('ghcout'),
+    serr: joinText('serr'),
+    errorMessage: runStatus === 'timeout' ? TIMEOUT_MESSAGE : undefined,
+    // Every part compiles the same module, so each run repeats the same warnings.
+    diagnostics: runs.find((r) => r.runStatus !== 'timeout')?.diagnostics ?? [],
+    timesecs: runs.reduce((n, r) => n + r.timesecs, 0),
+    parts: summaries,
+  });
 }

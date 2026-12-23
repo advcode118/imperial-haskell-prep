@@ -83,6 +83,8 @@ export interface RealPaperPart {
   questions: RealPaperQuestion[];
   /** Unofficial tests. Empty means none have been added yet, never "passes". */
   tests: HarnessTestSpec[];
+  /** What the tests leave out and why, e.g. a bonus question. Shown with the part. */
+  testNote?: string;
   extraImports?: string[];
 }
 
@@ -183,6 +185,7 @@ function validateTests(raw: unknown, ctx: string): HarnessTestSpec[] {
         kind === 'eq'
           ? assertString(item.expected, `${ctx}.tests[${idx}].expected`)
           : undefined,
+      ...(item.bonus === true ? { bonus: true } : {}),
     };
   });
 }
@@ -355,10 +358,16 @@ export function validateRealPaper(raw: unknown, ctx: string): RealPaper {
         };
       }),
       tests: p.tests === undefined ? [] : validateTests(p.tests, at),
+      testNote: p.testNote === undefined ? undefined : assertString(p.testNote, `${at}.testNote`),
       extraImports: p.extraImports
         ? assertStringArray(p.extraImports, `${at}.extraImports`)
         : undefined,
     };
+    for (const t of part.tests) {
+      if (t.name.startsWith('Bonus: ') !== (t.bonus === true)) {
+        throw new Error(`${at}: only a bonus test may be named 'Bonus: …', and each must be ('${t.name}')`);
+      }
+    }
     for (const key of ['marks', 'bonusMarks'] as const) {
       const sum = part.questions.reduce((n, q) => n + q[key], 0);
       if (sum !== part[key]) throw new Error(`${at}: question ${key} sum to ${sum}, not ${part[key]}`);

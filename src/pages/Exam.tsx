@@ -25,7 +25,7 @@ import {
   type ExamPaper,
   type ExamPart,
 } from '../content/schema';
-import { runPaperSuite, runTestSuite, type SuiteRunResult } from '../lib/harness';
+import { passesPart, runPaperSuite, runTestSuite, type SuiteRunResult } from '../lib/harness';
 import type { GhcDiagnostic } from '../lib/runner';
 import { useSpecNavigation } from '../lib/specScroll';
 import {
@@ -322,7 +322,7 @@ function ReadyExamWorkbench({ paper, skeleton }: { paper: AnyPaper; skeleton: st
         });
         setSuiteResult(res);
         setDiagnostics(res.diagnostics);
-        if (res.runStatus === 'ok' && res.allPassed) {
+        if (res.runStatus === 'ok' && passesPart(part.tests, res.cases)) {
           const updated = Array.from(new Set([...(saved?.passedParts ?? []), part.id]));
           // As in runAllParts, `code` may be older than the saved draft by now.
           saveExamProgress(paper.id, {

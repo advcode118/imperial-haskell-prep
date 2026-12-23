@@ -7,6 +7,8 @@ export interface HarnessTestSpec {
   kind?: 'eq' | 'quickcheck';
   expr: string;
   expected?: string;
+  /** For a question worth only bonus marks: it runs, but its part can pass without it. */
+  bonus?: boolean;
 }
 
 export interface TestCaseResult {
@@ -146,6 +148,20 @@ export function parseHarnessOutput(sout: string): TestCaseResult[] {
   return results;
 }
 
+/**
+ * Whether these results pass a part: every test reported, and every test that is
+ * not a bonus one passed. A part without required tests needs all it has.
+ */
+export function passesPart(tests: HarnessTestSpec[], cases: TestCaseResult[]): boolean {
+  if (tests.length === 0 || cases.length !== tests.length) return false;
+  // A whole-paper run names each case "[Part N] <test>"; a single-part run uses the bare name.
+  const bare = (name: string) => name.replace(/^\[[^\]]*\] /, '');
+  const bonus = new Set(tests.filter((t) => t.bonus).map((t) => bare(t.name)));
+  // A part whose tests are all bonus needs all of them.
+  const allBonus = bonus.size === tests.length;
+  return cases.every((c) => c.status === 'pass' || (!allBonus && bonus.has(bare(c.name))));
+}
+
 export async function runTestSuite(opts: {
   userSource: string;
   tests: HarnessTestSpec[];
@@ -233,8 +249,7 @@ export async function runPaperSuite(opts: {
         ? parts
             .filter((p) => {
               const cases = result.cases.filter((c) => c.name.startsWith(`[${p.label}] `));
-              // A part without tests has nothing to pass.
-              return p.tests.length > 0 && cases.length === p.tests.length && cases.every((c) => c.status === 'pass');
+              return passesPart(p.tests, cases);
             })
             .map((p) => p.id)
         : [],

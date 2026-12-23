@@ -890,6 +890,43 @@ papers:
           - { name: "`getChild`", marks: 2 }
           - { name: "`addChild`", marks: 1 }
           - { name: "`getValue`", marks: 4 }
+        tests:
+          - name: "skipSpace: the example"
+            expr: 'skipSpace "\n \n\nsome \n \n text"'
+            expected: '"some \n \n text"'
+          - name: "skipSpace: nothing to skip, and nothing left"
+            expr: '(skipSpace "<a> ", skipSpace " \t\n")'
+            expected: '("<a> ", "")'
+          - name: "getAttribute: the examples"
+            expr: '(getAttribute "x" x2, getAttribute "x" (Text "t"))'
+            expected: '("1", "")'
+          - name: "getAttribute: a missing name, and the second of two"
+            expr: '(getAttribute "y" x2, getAttribute "b" (Element "e" [("a", "0"), ("b", "1")] []))'
+            expected: '("", "1")'
+          - name: "getChildren: the examples"
+            expr: '(getChildren "b" x2, getChildren "c" x2)'
+            expected: '([Element "b" [] [Text "A"], Element "b" [] [Text "B"]], [])'
+          - name: "getChildren: children only, not grandchildren or text"
+            expr: '(getChildren "c" x3, length (getChildren "film" filmsParsed), getChildren "a" (Text "a"))'
+            expected: '([], 3, [])'
+          - name: "getChild: the examples"
+            expr: '(getChild "b" x2, getChild "c" x2)'
+            expected: '(Element "b" [] [Text "A"], Text "")'
+          - name: "addChild: the example"
+            expr: 'addChild (Text "B") (Element "a" [] [Text "A"])'
+            expected: 'Element "a" [] [Text "A", Text "B"]'
+          - name: "addChild: attributes are kept"
+            expr: 'addChild x1 (Element "e" [("a", "0")] [])'
+            expected: 'Element "e" [("a", "0")] [Element "a" [] [Text "A"]]'
+          - name: "getValue: the examples"
+            expr: '(getValue x1, getValue x2)'
+            expected: '(Text "A", Text "AB")'
+          - name: "getValue: text at every level, in order"
+            expr: '(getValue x3, getValue (Element "p" [] [Text "one ", Element "q" [("k", "v")] [Text "two"], Text " three"]))'
+            expected: '(Text "text1text2text3text4", Text "one two three")'
+          - name: "getValue: an element without text"
+            expr: 'getValue (Element "e" [("a", "0")] [Element "f" [] []])'
+            expected: 'Text ""'
       - id: part-2
         label: Part II
         title: "Parsing"
@@ -900,6 +937,43 @@ papers:
           - { name: "`popAndAdd`", marks: 1 }
           - { name: "`parseAttributes`", marks: 3 }
           - { name: "`parse'`", marks: 7 }
+        tests:
+          - name: "addText: to the element on top of the stack"
+            expr: 'addText "B" [x1, sentinel]'
+            expected: '[Element "a" [] [Text "A", Text "B"], Element "" [] []]'
+          - name: "popAndAdd: the example"
+            expr: 'popAndAdd [x1, Element "ab" [("a", "1")] [], sentinel]'
+            expected: '[Element "ab" [("a", "1")] [Element "a" [] [Text "A"]], Element "" [] []]'
+          - name: "popAndAdd: after existing children"
+            expr: 'popAndAdd [Element "b" [] [], x1]'
+            expected: '[Element "a" [] [Text "A", Element "b" [] []]]'
+          - name: "parseAttributes: the examples"
+            expr: '(parseAttributes "x=\"7\">rest of text", parseAttributes "a = \"0\" b = \"1\" >rest of text")'
+            expected: '(([("x", "7")], "rest of text"), ([("a", "0"), ("b", "1")], "rest of text"))'
+          - name: "parseAttributes: no attributes"
+            expr: '(parseAttributes ">rest", parseAttributes " \n> rest")'
+            expected: '(([], "rest"), ([], " rest"))'
+          - name: "parseAttributes: spaces inside a value are kept"
+            expr: 'parseAttributes "  title\n=\n\" Rear  Window \"\n>"'
+            expected: '([("title", " Rear  Window ")], "")'
+          - name: "parse: s1, s2 and s3"
+            expr: '(parse s1 == x1, parse s2 == x2, parse s3 == x3)'
+            expected: '(True, True, True)'
+          - name: "parse: Casablanca, without the space at the end"
+            expr: 'parse casablanca'
+            expected: 'casablancaParsed'
+          - name: "parse: Figure 1"
+            expr: 'parse films == filmsParsed'
+            expected: 'True'
+          - name: "parse: an empty element, with space around it"
+            expr: 'parse " \n<a></a>\n"'
+            expected: 'Element "a" [] []'
+          - name: "parse: text on both sides of a child"
+            expr: 'parse "<p>one <q k=\"v\">two</q> three</p>"'
+            expected: 'Element "p" [] [Text "one ", Element "q" [("k", "v")] [Text "two"], Text " three"]'
+          - name: "parse: an element inside another of the same name"
+            expr: 'parse "<a><a>x</a><a><a></a></a></a>"'
+            expected: 'Element "a" [] [Element "a" [] [Text "x"], Element "a" [] [Element "a" [] []]]'
       - id: part-3
         label: Part III
         title: "XSL transformations"
@@ -907,6 +981,43 @@ papers:
         summary: "Expand value-of and for-each templates by following paths through a document."
         questions:
           - { name: "`expandXSL'`", marks: 6 }
+        tests:
+          - name: "value-of: xsl1, when nothing matches and when something does"
+            expr: '(expandXSL xsl1Parsed x1, expandXSL xsl1Parsed x3)'
+            expected: '([Text ""], [Text "text1"])'
+          - name: "value-of: xsl2 and xsl3"
+            expr: '(expandXSL xsl2Parsed x3, expandXSL xsl3Parsed x3)'
+            expected: '([Text "text1text2"], [Text "text4"])'
+          - name: "value-of: an attribute (xsl4)"
+            expr: 'expandXSL xsl4Parsed x3'
+            expected: '[Text "att1"]'
+          - name: "value-of: the current context (xsl5)"
+            expr: 'expandXSL xsl5Parsed x3'
+            expected: '[Text "text1"]'
+          - name: "value-of: inside other elements (xsl6)"
+            expr: 'showXMLs (expandXSL xsl6Parsed x3)'
+            expected: '"<t1><t2>Preamble</t2><t3>text1</t3></t1>"'
+          - name: "value-of: the first film with a year or a duration"
+            expr: '[expandXSL (Element "value-of" [("select", "filmlist/film/" ++ n)] []) filmsParsed | n <- ["year", "duration", "budget"]]'
+            expected: '[[Text "1954"], [Text "228"], [Text ""]]'
+          - name: "value-of: its own children are ignored"
+            expr: 'expandXSL (Element "value-of" [("select", "a/b/d")] [Text "ignored"]) x3'
+            expected: '[Text "text4"]'
+          - name: "for-each: xsl7"
+            expr: 'expandXSL xsl7Parsed x3'
+            expected: '[Text "att1", Text "att2", Text "att3"]'
+          - name: "for-each: xsl8 and xsl9"
+            expr: '(showXMLs (expandXSL xsl8Parsed x3), showXMLs (expandXSL xsl9Parsed x3))'
+            expected: '("<t>text1</t><t>text3</t>", "<t1></t1><t1></t1>")'
+          - name: "for-each: no matches leaves nothing, and several children are all copied"
+            expr: '[showXMLs (expandXSL (Element "for-each" [("select", p)] [Text "-", Element "i" [("k", "v")] [Element "value-of" [("select", ".")] []]]) x3) | p <- ["a/x", "a/b"]]'
+            expected: '["", "-<i k=\"v\">text1text2</i>-<i k=\"v\">text3text4</i>"]'
+          - name: "for-each: the rows of the film table (Figure 3)"
+            expr: 'let { v p = Element "value-of" [("select", p)] []; td x = Element "td" [] [x]; row t d c = "<tr><td>" ++ t ++ "</td><td>" ++ d ++ "</td><td>" ++ c ++ "</td></tr>" } in showXMLs (expandXSL (Element "table" [("border", "1")] [Element "for-each" [("select", "filmlist/film")] [Element "tr" [] [td (v "@title"), td (v "director"), td (v "composer")]]]) filmsParsed) == "<table border=\"1\">" ++ row "Rear Window" "Alfred Hitchcock" "Franz Waxman" ++ row "2001: A Space Odyssey" "Stanley Kubrick" "Richard Strauss" ++ row "Lawrence of Arabia" "David Lean" "Maurice Jarre" ++ "</table>"'
+            expected: 'True'
+          - name: "for-each: one inside another (the composers of each film)"
+            expr: 'let { v p = Element "value-of" [("select", p)] [] } in showXMLs (expandXSL (Element "for-each" [("select", "filmlist/film")] [Element "h2" [] [v "@title"], Element "for-each" [("select", "composer")] [Element "li" [] [v "."]]]) filmsParsed)'
+            expected: 'concat ["<h2>" ++ t ++ "</h2>" ++ concat ["<li>" ++ c ++ "</li>" | c <- cs] | (t, cs) <- [("Rear Window", ["Franz Waxman"]), ("2001: A Space Odyssey", ["Richard Strauss", "Gyorgy Ligeti", "Johann Strauss"]), ("Lawrence of Arabia", ["Maurice Jarre"])]]'
   - id: real-2015-memoisation
     year: 2015
     title: "Functions, Procedures and Memoisation"
@@ -926,6 +1037,35 @@ papers:
           - { name: "`getLocals` and `getGlobals`", marks: 2 }
           - { name: "`assignArray`", marks: 2 }
           - { name: "`updateVar`", marks: 3 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "getValue: ignores the scope"
+            expr: '(getValue "x" sampleState, getValue "y" sampleState)'
+            expected: '(I 5, I 2)'
+          - name: "getLocals and getGlobals: the examples"
+            expr: '(getLocals sampleState, getGlobals sampleState)'
+            expected: '([("x", (Local, I 5))], [("y", (Global, I 2)), ("a", (Global, A [(0, 4), (1, 2), (2, 7)]))])'
+          - name: "getLocals and getGlobals: the order is kept"
+            expr: 'let { st = [("b", (Global, I 1)), ("a", (Local, I 2)), ("d", (Global, I 3)), ("c", (Local, I 4)), ("a", (Global, I 5))] } in (map fst (getLocals st), map fst (getGlobals st))'
+            expected: '(["a", "c"], ["b", "d", "a"])'
+          - name: "assignArray: the example, with no index twice"
+            expr: 'let { arr v = case v of { A xs -> IHPL.sort xs; I n -> error ("not an array: " ++ show n) } } in arr (assignArray (getValue "a" sampleState) (I 2) (I 1))'
+            expected: '[(0, 4), (1, 2), (2, 1)]'
+          - name: "assignArray: a new index, and an empty array"
+            expr: 'let { arr v = case v of { A xs -> IHPL.sort xs; I n -> error ("not an array: " ++ show n) } } in (arr (assignArray (A [(3, 1), (0, 3)]) (I 7) (I 9)), arr (assignArray (A []) (I 0) (I 5)))'
+            expected: '([(0, 3), (3, 1), (7, 9)], [(0, 5)])'
+          - name: "updateVar: the examples"
+            expr: 'let { tidy st = IHPL.sort [(x, show s, case v of { A xs -> show (IHPL.sort xs); I n -> show n }) | (x, (s, v)) <- st] } in (tidy (updateVar ("x", I 6) sampleState), tidy (updateVar ("z", I 3) [("g", (Global, I 8))]))'
+            expected: 'let { tidy st = IHPL.sort [(x, show s, case v of { A xs -> show (IHPL.sort xs); I n -> show n }) | (x, (s, v)) <- st] } in (tidy [("x", (Local, I 6)), ("y", (Global, I 2)), ("a", (Global, A [(0, 4), (1, 2), (2, 7)]))], tidy [("g", (Global, I 8)), ("z", (Local, I 3))])'
+          - name: "updateVar: a global variable stays global"
+            expr: 'lookup "y" (updateVar ("y", I 9) sampleState)'
+            expected: 'Just (Global, I 9)'
+          - name: "updateVar: into an empty state"
+            expr: 'updateVar ("n", I 1) []'
+            expected: '[("n", (Local, I 1))]'
+          - name: "updateVar: with two bindings, the new one comes first"
+            expr: 'lookup "x" (updateVar ("x", I 9) [("y", (Local, I 0)), ("x", (Local, I 1)), ("x", (Global, I 2))])'
+            expected: 'Just (Local, I 9)'
       - id: part-2
         label: Part II
         title: "Evaluating expressions"
@@ -935,6 +1075,37 @@ papers:
           - { name: "`applyOp`", marks: 3 }
           - { name: "`bindArgs`", marks: 1 }
           - { name: "`eval` and `evalArgs`", marks: 8 }
+        tests:
+          - name: "applyOp: the examples"
+            expr: '[applyOp Add (I 6) (I (-2)), applyOp Mul (I 3) (I 4), applyOp Less (I 7) (I 0), applyOp Equal (I 2) (I 2), applyOp Index (A [(1, 1), (0, 3)]) (I 0), applyOp Index (A [(1, 1), (0, 3)]) (I 2)]'
+            expected: '[I 4, I 12, I 0, I 1, I 3, I 0]'
+          - name: "applyOp: the other results of the comparisons"
+            expr: '[applyOp Less (I 0) (I 7), applyOp Less (I 2) (I 2), applyOp Equal (I 2) (I 3)]'
+            expected: '[I 1, I 0, I 0]'
+          - name: "bindArgs: the example"
+            expr: 'bindArgs ["x", "a"] [I 6, A [(1, 1), (0, 3)]]'
+            expected: '[("x", (Local, I 6)), ("a", (Local, A [(1, 1), (0, 3)]))]'
+          - name: "eval: e1 to e5"
+            expr: '[eval e [fib] sampleState | e <- [e1, e2, e3, e4, e5]]'
+            expected: '[I 1, I 2, I 7, I 5, I 8]'
+          - name: "eval: the other branch of a conditional"
+            expr: 'eval (Cond (OpApp Less (Var "x") (Var "y")) (Var "x") (Const (I 9))) [] sampleState'
+            expected: 'I 9'
+          - name: "eval: array indexing"
+            expr: '[eval (OpApp Index (Var "a") (Const (I i))) [] sampleState | i <- [0, 1, 2, 3]]'
+            expected: '[I 4, I 2, I 7, I 0]'
+          - name: "evalArgs: each argument in turn"
+            expr: 'evalArgs [Var "y", e3, sampleArray] [] sampleState'
+            expected: '[I 2, I 7, A [(0, 9), (1, 5), (2, 7), (3, 1)]]'
+          - name: "eval: functions of two arguments"
+            expr: '[eval (FunApp "biggest" [intToExp 3, intToExp 8]) [fac, biggest] [], eval (FunApp "biggest" [Var "x", Var "y"]) [fac, biggest] sampleState, eval (FunApp "sumA" [sampleArray, intToExp 3]) [sumA] []]'
+            expected: '[I 8, I 5, I 22]'
+          - name: "eval: arguments hide variables with the same name"
+            expr: 'eval (OpApp Add (FunApp "f" [OpApp Add (Var "x") (intToExp 1)]) (Var "x")) [("f", (["x"], OpApp Mul (Var "x") (intToExp 10)))] sampleState'
+            expected: 'I 65'
+          - name: "eval: recursion"
+            expr: 'eval (FunApp "fac" [intToExp 10]) [fac] []'
+            expected: 'I 3628800'
       - id: part-3
         label: Part III
         title: "Executing procedures"
@@ -942,6 +1113,47 @@ papers:
         summary: "Run statements and blocks, with care over local and global state in calls."
         questions:
           - { name: "`executeStatement` and `executeBlock`", marks: 8 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "executeStatement: assignment, to an old and a new variable"
+            expr: 'let { val x st = fmap snd (lookup x st); run s = executeStatement s [] [] sampleState } in (lookup "y" (run (Assign "y" e3)), lookup "z" (run (Assign "z" e3)))'
+            expected: '(Just (Global, I 7), Just (Local, I 7))'
+          - name: "executeStatement: assignment to an array element"
+            expr: 'let { tidy st = IHPL.sort [(x, show s, case v of { A xs -> show (IHPL.sort xs); I n -> show n }) | (x, (s, v)) <- st] } in tidy (executeStatement (AssignA "a" (intToExp 1) (Var "x")) [] [] sampleState)'
+            expected: 'let { tidy st = IHPL.sort [(x, show s, case v of { A xs -> show (IHPL.sort xs); I n -> show n }) | (x, (s, v)) <- st] } in tidy [("x", (Local, I 5)), ("y", (Global, I 2)), ("a", (Global, A [(0, 4), (1, 5), (2, 7)]))]'
+          - name: "executeStatement: both branches of an if"
+            expr: '[lookup "r" (executeStatement (If (OpApp Equal (Var "y") (intToExp n)) [Assign "r" (intToExp 1)] [Assign "q" (intToExp 0), Assign "r" (intToExp 2)]) [] [] sampleState) | n <- [2, 3]]'
+            expected: '[Just (Local, I 1), Just (Local, I 2)]'
+          - name: "executeBlock: an empty block changes nothing"
+            expr: 'executeBlock [] [] [] sampleState'
+            expected: 'sampleState'
+          - name: "executeBlock: a while loop, and one that never runs"
+            expr: '[fmap snd (lookup "i" (executeBlock [Assign "i" (intToExp n), While (OpApp Less (Var "i") (intToExp 5)) [Assign "i" (OpApp Add (Var "i") (intToExp 2))]] [] [] [])) | n <- [0, 9]]'
+            expected: '[Just (I 6), Just (I 9)]'
+          - name: "executeBlock: return sets $res"
+            expr: '(execBiggest 3 8, execFac 5, execSumA [9, 5, 7, 1] 3)'
+            expected: '([("$res", (Local, I 8))], [("$res", (Local, I 120))], [("$res", (Local, I 22))])'
+          - name: "call: the result goes to a local or a global variable"
+            expr: '(execSumA'' [9, 5, 7, 1] 3, execGlobalSumA'' [9, 5, 7, 1] 3)'
+            expected: '([("s", (Local, I 22))], [("s", (Global, I 22))])'
+          - name: "call: a procedure can change a global variable"
+            expr: 'execGAdd 3 4'
+            expected: '[("gSum", (Global, I 7))]'
+          - name: "call: without that global variable, nothing is left behind"
+            expr: 'executeBlock [Call "" "gAdd" [intToExp 3, intToExp 4]] [] [gAdd] []'
+            expected: '[]'
+          - name: "call: the caller's local variables survive, and the procedure's do not"
+            expr: 'let { tidy st = IHPL.sort [(x, show s, case v of { A xs -> show (IHPL.sort xs); I n -> show n }) | (x, (s, v)) <- st] } in tidy (executeBlock [Assign "i" (intToExp 7), Call "s" "sumA''" [sampleArray, intToExp 1]] [] [sumA''] sampleState)'
+            expected: 'let { tidy st = IHPL.sort [(x, show s, case v of { A xs -> show (IHPL.sort xs); I n -> show n }) | (x, (s, v)) <- st] } in tidy (sampleState ++ [("i", (Local, I 7)), ("s", (Local, I 14))])'
+          - name: "call: an argument hides a global variable of the same name"
+            expr: 'let { tidy st = IHPL.sort [(x, show s, case v of { A xs -> show (IHPL.sort xs); I n -> show n }) | (x, (s, v)) <- st] } in tidy (executeBlock [Call "" "p" [intToExp 1]] [] [("p", (["y"], [Assign "y" (OpApp Add (Var "y") (intToExp 8)), Assign "g" (Var "y")]))] [("y", (Global, I 2)), ("g", (Global, I 0))])'
+            expected: 'let { tidy st = IHPL.sort [(x, show s, case v of { A xs -> show (IHPL.sort xs); I n -> show n }) | (x, (s, v)) <- st] } in tidy [("y", (Global, I 2)), ("g", (Global, I 9))]'
+          - name: "call: a recursive procedure"
+            expr: 'fmap snd (lookup "f" (execFibP 10))'
+            expected: 'Just (I 55)'
+          - name: "call: the memoised fib 35 fills its table"
+            expr: 'let { val x st = fmap snd (lookup x st); arr v = case v of { A xs -> IHPL.sort xs; I n -> error ("not an array: " ++ show n) }; st = execFibM 35 } in (val "f" st, fmap (take 7 . arr) (val "fibTab" st), fmap (length . arr) (val "fibPres" st))'
+            expected: '(Just (I 9227465), Just (zip [1 ..] [1, 1, 2, 3, 5, 8, 13]), Just 34)'
       - id: part-4
         label: Part IV
         title: "Memoisation"
@@ -949,6 +1161,26 @@ papers:
         summary: "Translate a pure function into a procedure that uses a memo table."
         questions:
           - { name: "`translate'`", marks: 2 }
+        testNote: "Your variable names and statements may differ from `fibM`, so apart from the first test these run the translated procedures with your Part III."
+        tests:
+          - name: "translate': nothing to replace gives no code and the same expression"
+            expr: '[(b, e) | e0 <- [e3, e4, snd (snd fib)], let { (b, e, _) = translate'' e0 [("g", "gManager")] ["$1", "$2", "$3"] }]'
+            expected: '[([], e3), ([], e4), ([], snd (snd fib))]'
+          - name: "translate: fib becomes a memoised procedure"
+            expr: 'fmap snd (lookup "f" (executeBlock [Call "f" "fibM" [intToExp 35]] [] [fibMGenerator, fibManager] fibState))'
+            expected: 'Just (I 9227465)'
+          - name: "translate: fac, where the call is inside a multiplication"
+            expr: 'fmap snd (lookup "f" (executeBlock [Call "f" "facM" [intToExp 10]] [] [translate fac "facM" [("fac", "facManager")], memoise "facManager" "n" "facM" "pres" "tab"] [("pres", (Global, A [])), ("tab", (Global, A []))]))'
+            expected: 'Just (I 3628800)'
+          - name: "translate: testFun, with calls in a predicate and in a branch"
+            expr: '[fmap snd (lookup "r" (executeBlock [Call "r" "testM" [intToExp x, intToExp y]] [] [translate testFun "testM" [("p", "pP"), ("g", "gP")], ("pP", (["y"], [Return (OpApp Less (Var "y") (intToExp 5))])), ("gP", (["y"], [Return (OpApp Mul (Var "y") (intToExp 10))]))] [])) | (x, y) <- [(3, 3), (7, 7), (1, 2)]]'
+            expected: '[Just (I 4), Just (I 14), Just (I 22)]'
+          - name: "translate: a memoised call inside another one"
+            expr: 'fmap snd (lookup "r" (executeBlock [Call "r" "twice" [intToExp 6]] [] [translate ("twice", (["n"], FunApp "fib" [FunApp "fib" [Var "n"]])) "twice" [("fib", "fibManager")], fibM, fibManager] fibState))'
+            expected: 'Just (I 21)'
+          - name: "translate: functions that are not memoised are still called"
+            expr: 'fmap snd (lookup "r" (executeBlock [Call "r" "k" [intToExp 6]] [biggest] [translate ("k", (["n"], FunApp "biggest" [FunApp "fib" [Var "n"], intToExp 3])) "k" [("fib", "fibManager")], fibM, fibManager] fibState))'
+            expected: 'Just (I 8)'
   - id: real-2014-regular-expressions
     year: 2014
     title: "Regular Expressions and Finite Automata"
@@ -966,6 +1198,25 @@ papers:
         questions:
           - { name: "`lookUp`", marks: 1 }
           - { name: "`simplify`", marks: 3 }
+        tests:
+          - name: "lookUp"
+            expr: '(lookUp 5 [(4, ''a''), (5, ''b'')], lookUp Eps [(C ''x'', 1), (Eps, 2)])'
+            expected: '(''b'', 2)'
+          - name: "simplify: the example"
+            expr: '(simplify re5, showRE (simplify re5))'
+            expected: '(Seq (Alt (Seq (Term ''a'') (Term ''b'')) Null) (Seq (Term ''d'') (Rep (Term ''d''))), "(ab|)dd*")'
+          - name: "simplify: one rule at a time"
+            expr: '(simplify (Plus (Term ''a'')), simplify (Opt (Term ''a'')))'
+            expected: '(Seq (Term ''a'') (Rep (Term ''a'')), Alt (Term ''a'') Null)'
+          - name: "simplify: nothing to remove"
+            expr: 'map simplify [Null, re1, re2, re3, re4]'
+            expected: '[Null, re1, re2, re3, re4]'
+          - name: "simplify: inside sequences, alternatives and repetitions"
+            expr: '[simplify (Seq (Opt (Term ''a'')) (Term ''b'')), simplify (Alt (Term ''b'') (Plus (Term ''a''))), simplify (Rep (Opt (Term ''a'')))]'
+            expected: '[Seq (Alt (Term ''a'') Null) (Term ''b''), Alt (Term ''b'') (Seq (Term ''a'') (Rep (Term ''a''))), Rep (Alt (Term ''a'') Null)]'
+          - name: "simplify: one inside the other"
+            expr: 'simplify (Plus (Opt (Term ''a'')))'
+            expected: 'Seq (Alt (Term ''a'') Null) (Rep (Alt (Term ''a'') Null))'
       - id: part-2
         label: Part II
         title: "Functions on automata"
@@ -977,6 +1228,41 @@ papers:
           - { name: "`transitionsFrom`", marks: 2 }
           - { name: "`labels`", marks: 1 }
           - { name: "`accepts`", marks: 6 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "startState, terminalStates and transitions"
+            expr: '(startState da, terminalStates nda1, terminalStates da4, transitions da2)'
+            expected: '(0, [2], [2, 3], [(1, 2, C ''x''), (2, 2, C ''\'''')])'
+          - name: "isTerminal: the examples"
+            expr: '[isTerminal 2 nda1, isTerminal 3 da4, isTerminal 5 nda2]'
+            expected: '[True, True, False]'
+          - name: "transitionsFrom: the examples"
+            expr: '(IHPL.sort (transitionsFrom 5 ndaFigure), transitionsFrom 10 nda3)'
+            expected: '([(5, 7, Eps), (5, 9, Eps)], [(10, 6, C ''b'')])'
+          - name: "transitionsFrom: a state that is not in the automaton"
+            expr: 'transitionsFrom 42 nda3'
+            expected: '[]'
+          - name: "labels: the examples"
+            expr: '(labels [(1, 2, Eps)], IHPL.sort (labels (transitions nda3)))'
+            expected: '([], [C ''a'', C ''b'', C ''c''])'
+          - name: "labels: no duplicates"
+            expr: 'IHPL.sort (labels (transitions da))'
+            expected: '[C ''a'', C ''b'']'
+          - name: "accepts: Figure 1"
+            expr: 'map (accepts ndaFigure) ["ac", "bc", "aac", "c", "cc", "ad", ""]'
+            expected: '[True, True, True, True, False, False, False]'
+          - name: "accepts: the matching strings in Table 1"
+            expr: '[all (accepts a) ss | (a, ss) <- [(nda1, ["x2", "y1"]), (nda2, ["x", "x''", "x''''''"]), (nda3, ["", "c", "abababccab"]), (nda4, ["a", "aa"]), (nda5, ["d", "abd", "abddd"])]]'
+            expected: '[True, True, True, True, True]'
+          - name: "accepts: the non-matching strings in Table 1"
+            expr: '[any (accepts a) ss | (a, ss) <- [(nda1, ["x", "x3"]), (nda2, ["y", "''", "x''x"]), (nda3, ["d", "ac", "cccb"]), (nda4, ["b", "aaa"]), (nda5, ["ab", "bd", "ababd"])]]'
+            expected: '[False, False, False, False, False]'
+          - name: "accepts: every string of up to 4 letters"
+            expr: 'let { sim (q0, ends, trs) s = let { close qs = let { more = IHPL.nub (qs ++ [t | (q, t, Eps) <- trs, q `elem` qs]) } in if length more == length qs then qs else close more; step qs c = close [t | (q, t, C d) <- trs, q `elem` qs, d == c] } in any (`elem` ends) (foldl step (close [q0]) s); upTo n cs = concatMap (\k -> sequence (replicate k cs)) [0 .. n :: Int] } in [filter (accepts a) (upTo 4 cs) == filter (sim a) (upTo 4 cs) | (a, cs) <- [(nda3, "abc"), (nda5, "abd"), (nd, "abc"), (nd'', "ab"), (da, "ab")]]'
+            expected: '[True, True, True, True, True]'
+          - name: "accepts: deterministic automata with a different start or several terminal states"
+            expr: 'let { sim (q0, ends, trs) s = let { close qs = let { more = IHPL.nub (qs ++ [t | (q, t, Eps) <- trs, q `elem` qs]) } in if length more == length qs then qs else close more; step qs c = close [t | (q, t, C d) <- trs, q `elem` qs, d == c] } in any (`elem` ends) (foldl step (close [q0]) s); upTo n cs = concatMap (\k -> sequence (replicate k cs)) [0 .. n :: Int] } in [filter (accepts a) (upTo 4 cs) == filter (sim a) (upTo 4 cs) | (a, cs) <- [(da4, "ab"), (da5, "abd"), ((7, [7, 8], [(7, 8, C ''a''), (8, 7, C ''b'')]), "ab")]]'
+            expected: '[True, True, True]'
       - id: part-3
         label: Part III
         title: "Building an automaton"
@@ -984,6 +1270,30 @@ papers:
         summary: "Translate each kind of expression into transitions while numbering new states."
         questions:
           - { name: "`make`", marks: 8 }
+        testNote: "The specification says that your automata need not match the author's state for state, so the tests look at which strings they accept. They do not use your `accepts`."
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "makeNDA: the base cases"
+            expr: 'let { sim (q0, ends, trs) s = let { close qs = let { more = IHPL.nub (qs ++ [t | (q, t, Eps) <- trs, q `elem` qs]) } in if length more == length qs then qs else close more; step qs c = close [t | (q, t, C d) <- trs, q `elem` qs, d == c] } in any (`elem` ends) (foldl step (close [q0]) s); upTo n cs = concatMap (\k -> sequence (replicate k cs)) [0 .. n :: Int] } in [filter (sim (makeNDA e)) (upTo 2 "xy") | e <- [Null, Term ''x'']]'
+            expected: '[[""], ["x"]]'
+          - name: "makeNDA: starts at 1 and ends at 2"
+            expr: '[(s, ends) | e <- [reFigure, re1, re5], let { (s, ends, _) = makeNDA e }]'
+            expected: '[(1, [2]), (1, [2]), (1, [2])]'
+          - name: "makeNDA: a sequence"
+            expr: 'let { sim (q0, ends, trs) s = let { close qs = let { more = IHPL.nub (qs ++ [t | (q, t, Eps) <- trs, q `elem` qs]) } in if length more == length qs then qs else close more; step qs c = close [t | (q, t, C d) <- trs, q `elem` qs, d == c] } in any (`elem` ends) (foldl step (close [q0]) s); upTo n cs = concatMap (\k -> sequence (replicate k cs)) [0 .. n :: Int] } in filter (sim (makeNDA (Seq (Term ''a'') (Seq (Term ''b'') (Term ''a''))))) (upTo 4 "ab")'
+            expected: '["aba"]'
+          - name: "makeNDA: alternatives"
+            expr: 'let { sim (q0, ends, trs) s = let { close qs = let { more = IHPL.nub (qs ++ [t | (q, t, Eps) <- trs, q `elem` qs]) } in if length more == length qs then qs else close more; step qs c = close [t | (q, t, C d) <- trs, q `elem` qs, d == c] } in any (`elem` ends) (foldl step (close [q0]) s); upTo n cs = concatMap (\k -> sequence (replicate k cs)) [0 .. n :: Int] } in filter (sim (makeNDA (Alt (Term ''a'') (Alt Null (Seq (Term ''b'') (Term ''b'')))))) (upTo 3 "ab")'
+            expected: '["", "a", "bb"]'
+          - name: "makeNDA: a repetition"
+            expr: 'let { sim (q0, ends, trs) s = let { close qs = let { more = IHPL.nub (qs ++ [t | (q, t, Eps) <- trs, q `elem` qs]) } in if length more == length qs then qs else close more; step qs c = close [t | (q, t, C d) <- trs, q `elem` qs, d == c] } in any (`elem` ends) (foldl step (close [q0]) s); upTo n cs = concatMap (\k -> sequence (replicate k cs)) [0 .. n :: Int] } in filter (sim (makeNDA (Rep (Term ''a'')))) (upTo 4 "ab")'
+            expected: '["", "a", "aa", "aaa", "aaaa"]'
+          - name: "makeNDA: the examples in Table 3 and Figure 1"
+            expr: 'let { sim (q0, ends, trs) s = let { close qs = let { more = IHPL.nub (qs ++ [t | (q, t, Eps) <- trs, q `elem` qs]) } in if length more == length qs then qs else close more; step qs c = close [t | (q, t, C d) <- trs, q `elem` qs, d == c] } in any (`elem` ends) (foldl step (close [q0]) s); upTo n cs = concatMap (\k -> sequence (replicate k cs)) [0 .. n :: Int] } in [filter (sim (makeNDA e)) (upTo 4 cs) == filter (sim a) (upTo 4 cs) | (e, a, cs) <- [(re1, nda1, "xy12"), (re2, nda2, "x''"), (re3, nda3, "abc"), (re4, nda4, "ab"), (re5, nda5, "abd"), (reFigure, ndaFigure, "abc")]]'
+            expected: 'replicate 6 True'
+          - name: "makeNDA: new states are not shared between subexpressions"
+            expr: 'let { sim (q0, ends, trs) s = let { close qs = let { more = IHPL.nub (qs ++ [t | (q, t, Eps) <- trs, q `elem` qs]) } in if length more == length qs then qs else close more; step qs c = close [t | (q, t, C d) <- trs, q `elem` qs, d == c] } in any (`elem` ends) (foldl step (close [q0]) s); upTo n cs = concatMap (\k -> sequence (replicate k cs)) [0 .. n :: Int] } in filter (sim (makeNDA re)) (upTo 4 "ab")'
+            expected: '["ab", "bb", "aab", "bab", "aaab", "baab"]'
       - id: part-4
         label: Part IV
         title: "Deterministic automata"
@@ -991,6 +1301,18 @@ papers:
         summary: "Remove empty moves by treating sets of states as single states."
         questions:
           - { name: "`makeDA`", marks: 2 }
+        testNote: "Any method and any state numbers will do. The tests check that no state has a choice and that the same strings are accepted. The suggested helpers `getFrontier` and `groupTransitions` are not tested."
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "makeDA: no Eps, and at most one way out for each character"
+            expr: 'let { det (_, _, trs) = and [l /= Eps | (_, _, l) <- trs] && length (IHPL.nub trs) == length (IHPL.nub [(q, l) | (q, _, l) <- trs]) } in map (det . makeDA) [ndaFigure, nda1, nda2, nda3, nda4, nda5, nd, nd'']'
+            expected: 'replicate 8 True'
+          - name: "makeDA: the automata in Table 3 and Figure 1 accept the same strings as before"
+            expr: 'let { sim (q0, ends, trs) s = let { close qs = let { more = IHPL.nub (qs ++ [t | (q, t, Eps) <- trs, q `elem` qs]) } in if length more == length qs then qs else close more; step qs c = close [t | (q, t, C d) <- trs, q `elem` qs, d == c] } in any (`elem` ends) (foldl step (close [q0]) s); upTo n cs = concatMap (\k -> sequence (replicate k cs)) [0 .. n :: Int] } in [filter (sim (makeDA a)) (upTo 4 cs) == filter (sim a) (upTo 4 cs) | (a, cs) <- [(ndaFigure, "abc"), (nda1, "xy12"), (nda2, "x''"), (nda3, "abc"), (nda4, "ab"), (nda5, "abd")]]'
+            expected: 'replicate 6 True'
+          - name: "makeDA: automata that do not come from makeNDA"
+            expr: 'let { sim (q0, ends, trs) s = let { close qs = let { more = IHPL.nub (qs ++ [t | (q, t, Eps) <- trs, q `elem` qs]) } in if length more == length qs then qs else close more; step qs c = close [t | (q, t, C d) <- trs, q `elem` qs, d == c] } in any (`elem` ends) (foldl step (close [q0]) s); upTo n cs = concatMap (\k -> sequence (replicate k cs)) [0 .. n :: Int] } in [filter (sim (makeDA a)) (upTo 5 cs) == filter (sim a) (upTo 5 cs) | (a, cs) <- [(nd, "abc"), (nd'', "ab"), (da, "ab")]]'
+            expected: '[True, True, True]'
   - id: real-2013-binomial-heaps
     year: 2013
     title: "Binomial Heaps"
@@ -1125,6 +1447,29 @@ papers:
           - { name: "`states`", marks: 2 }
           - { name: "`transitions`", marks: 3 }
           - { name: "`alphabet`", marks: 2 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "lookUp"
+            expr: '(lookUp 5 [(4, ''a''), (5, ''b''), (9, ''c'')], lookUp (0, 1) [((0, 0), 0), ((0, 1), 1)])'
+            expected: '(''b'', 1)'
+          - name: "states: the example"
+            expr: 'IHPL.sort (states vendorLTS)'
+            expected: '[0, 1, 2, 3]'
+          - name: "states: each state once, including those with no way out"
+            expr: '[IHPL.sort (states l) | l <- [clockLTS, playLTS, pLTS, clockPlayLTS]]'
+            expected: '[[0, 1], [0, 1, 2], [0, 1, 2, 3], [0 .. 5]]'
+          - name: "transitions: the example"
+            expr: 'IHPL.sort (transitions 0 vendorLTS)'
+            expected: '[((0, 1), "off"), ((0, 2), "blue"), ((0, 3), "red")]'
+          - name: "transitions: from another state, and from a stopped one"
+            expr: '(transitions 3 vendorLTS, transitions 1 vendorLTS)'
+            expected: '([((3, 0), "coffee")], [])'
+          - name: "alphabet: the example"
+            expr: 'IHPL.sort (alphabet playLTS)'
+            expected: '["end", "move", "think"]'
+          - name: "alphabet: no duplicates"
+            expr: '(IHPL.sort (alphabet clockPlayLTS), IHPL.sort (alphabet makerUserLTS))'
+            expected: '(["end", "move", "think", "tick", "tock"], ["make", "ready", "use"])'
       - id: part-2
         label: Part II
         title: "Process functions"
@@ -1133,6 +1478,35 @@ papers:
         questions:
           - { name: "`actions`", marks: 5 }
           - { name: "`accepts`", marks: 6 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "actions: the example"
+            expr: 'IHPL.sort (actions (snd maker))'
+            expected: '["make", "ready"]'
+          - name: "actions: STOP and references have none"
+            expr: '(actions STOP, actions (Ref "OFF"))'
+            expected: '([], [])'
+          - name: "actions: the same as the alphabets of the sample systems"
+            expr: '[IHPL.sort (actions (snd d)) | d <- [vendor, clock, play, user, p, q]]'
+            expected: '[["blue", "coffee", "off", "red", "tea"], ["tick", "tock"], ["end", "move", "think"], ["ready", "use"], ["a", "b", "c"], ["b", "c", "d"]]'
+          - name: "actions: no duplicates across a choice"
+            expr: 'IHPL.sort (actions (Choice [Prefix "a" (Prefix "b" STOP), Prefix "b" (Prefix "a" STOP)]))'
+            expected: '["a", "b"]'
+          - name: "accepts: the examples"
+            expr: '[accepts ["on", "off", "on"] [switch, on, off], accepts ["use", "use"] [user], accepts [] [user]]'
+            expected: '[True, False, True]'
+          - name: "accepts: vendor traces"
+            expr: '[accepts t [vendor] | t <- [["blue", "tea", "off"], ["red", "coffee", "blue", "tea"], ["blue", "coffee"], ["tea"]]]'
+            expected: '[True, True, False, False]'
+          - name: "accepts: nothing follows STOP"
+            expr: '[accepts t [play] | t <- [["think", "move", "end"], ["end", "think"]]]'
+            expected: '[True, False]'
+          - name: "accepts: the start process is the first in the list"
+            expr: '(accepts ["off"] [switch, on, off], accepts ["off"] [on, off])'
+            expected: '(False, True)'
+          - name: "accepts: two choices can start with the same action"
+            expr: '[accepts t [("R", Choice [Prefix "a" STOP, Prefix "a" (Prefix "b" (Ref "R"))])] | t <- [["a"], ["a", "b", "a"], ["b"]]]'
+            expected: '[True, True, False]'
       - id: part-3
         label: Part III
         title: "Transition functions"
@@ -1141,6 +1515,35 @@ papers:
         questions:
           - { name: "`composeTransitions`", marks: 5 }
           - { name: "`pruneTransitions`", marks: 4 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "composeTransitions: neither action is shared"
+            expr: 'IHPL.sort (composeTransitions ((0, 1), "a") ((0, 1), "c") ["a"] ["b", "c"] [((0, 0), 0), ((0, 1), 1), ((1, 0), 2), ((1, 1), 3)])'
+            expected: '[((0, 1), "c"), ((0, 2), "a")]'
+          - name: "composeTransitions: the first action is shared, so the second goes"
+            expr: 'composeTransitions ((1, 1), "a") ((1, 0), "c") ["a"] ["a", "c"] [((0, 0), 0), ((0, 1), 1), ((1, 0), 2), ((1, 1), 3)]'
+            expected: '[((3, 2), "c")]'
+          - name: "composeTransitions: the second action is shared, so the first goes"
+            expr: 'composeTransitions ((0, 1), "a") ((0, 1), "c") ["a", "c"] ["c"] [((0, 0), 0), ((0, 1), 1), ((1, 0), 2), ((1, 1), 3)]'
+            expected: '[((0, 2), "a")]'
+          - name: "composeTransitions: both are shared, so neither goes"
+            expr: 'composeTransitions ((0, 1), "a") ((1, 1), "c") ["a", "c"] ["a", "c"] [((0, 0), 0), ((0, 1), 1), ((1, 0), 2), ((1, 1), 3)]'
+            expected: '[] :: [Transition]'
+          - name: "composeTransitions: the same action goes in both at once"
+            expr: 'composeTransitions ((0, 1), "a") ((0, 1), "a") ["a"] ["a"] [((0, 0), 0), ((0, 1), 1), ((1, 0), 2), ((1, 1), 3)]'
+            expected: '[((0, 3), "a")]'
+          - name: "pruneTransitions: the example"
+            expr: 'IHPL.nub (IHPL.sort (pruneTransitions [((0, 1), "d"), ((1, 4), "a"), ((2, 5), "a")]))'
+            expected: '[((0, 1), "d"), ((1, 4), "a")]'
+          - name: "pruneTransitions: cycles, and states that only lead in"
+            expr: 'IHPL.nub (IHPL.sort (pruneTransitions [((3, 0), "x"), ((0, 1), "a"), ((1, 0), "b"), ((1, 1), "c"), ((3, 3), "y")]))'
+            expected: '[((0, 1), "a"), ((1, 0), "b"), ((1, 1), "c")]'
+          - name: "pruneTransitions: everything is reachable"
+            expr: '[IHPL.nub (IHPL.sort (pruneTransitions l)) == IHPL.sort l | l <- [vendorLTS, playLTS, clockPlayLTS, makerUserLTS]]'
+            expected: '[True, True, True, True]'
+          - name: "pruneTransitions: nothing leaves state 0"
+            expr: 'pruneTransitions [((1, 2), "a"), ((2, 1), "b")]'
+            expected: '[]'
       - id: part-4
         label: Part IV
         title: "Composition"
@@ -1148,6 +1551,30 @@ papers:
         summary: "Compose two whole systems from the Part III functions."
         questions:
           - { name: "`compose`", marks: 4 }
+        testNote: "States can be numbered in any way that starts at 0, and a transition may be listed twice: the tests allow for both."
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "compose: CLOCK and PLAY"
+            expr: 'let { canon l = let { ts = IHPL.nub l; out s = IHPL.sortOn snd [t | t <- ts, fst (fst t) == s]; visit seen [] = seen; visit seen (s : ss) = if s `elem` seen then visit seen ss else visit (seen ++ [s]) (ss ++ map (snd . fst) (out s)); order = visit [] [0]; new s = length (takeWhile (/= s) order) } in IHPL.sort [((new s, new t), a) | ((s, t), a) <- ts] } in canon (compose clockLTS playLTS) == canon clockPlayLTS'
+            expected: 'True'
+          - name: "compose: MAKER and USER"
+            expr: 'let { canon l = let { ts = IHPL.nub l; out s = IHPL.sortOn snd [t | t <- ts, fst (fst t) == s]; visit seen [] = seen; visit seen (s : ss) = if s `elem` seen then visit seen ss else visit (seen ++ [s]) (ss ++ map (snd . fst) (out s)); order = visit [] [0]; new s = length (takeWhile (/= s) order) } in IHPL.sort [((new s, new t), a) | ((s, t), a) <- ts] } in canon (compose makerLTS userLTS) == canon makerUserLTS'
+            expected: 'True'
+          - name: "compose: P and Q, after pruning"
+            expr: 'let { canon l = let { ts = IHPL.nub l; out s = IHPL.sortOn snd [t | t <- ts, fst (fst t) == s]; visit seen [] = seen; visit seen (s : ss) = if s `elem` seen then visit seen ss else visit (seen ++ [s]) (ss ++ map (snd . fst) (out s)); order = visit [] [0]; new s = length (takeWhile (/= s) order) } in IHPL.sort [((new s, new t), a) | ((s, t), a) <- ts] } in canon (compose pLTS qLTS) == canon pqLTS'
+            expected: 'True'
+          - name: "compose: the other way round gives the same system"
+            expr: 'let { canon l = let { ts = IHPL.nub l; out s = IHPL.sortOn snd [t | t <- ts, fst (fst t) == s]; visit seen [] = seen; visit seen (s : ss) = if s `elem` seen then visit seen ss else visit (seen ++ [s]) (ss ++ map (snd . fst) (out s)); order = visit [] [0]; new s = length (takeWhile (/= s) order) } in IHPL.sort [((new s, new t), a) | ((s, t), a) <- ts] } in [canon (compose b a) == canon c | (a, b, c) <- [(clockLTS, playLTS, clockPlayLTS), (makerLTS, userLTS, makerUserLTS), (pLTS, qLTS, pqLTS)]]'
+            expected: '[True, True, True]'
+          - name: "compose: a process still runs when the other has stopped"
+            expr: 'let { canon l = let { ts = IHPL.nub l; out s = IHPL.sortOn snd [t | t <- ts, fst (fst t) == s]; visit seen [] = seen; visit seen (s : ss) = if s `elem` seen then visit seen ss else visit (seen ++ [s]) (ss ++ map (snd . fst) (out s)); order = visit [] [0]; new s = length (takeWhile (/= s) order) } in IHPL.sort [((new s, new t), a) | ((s, t), a) <- ts] } in canon (compose [((0, 1), "a")] [((0, 1), "b")])'
+            expected: '[((0, 1), "a"), ((0, 2), "b"), ((1, 3), "b"), ((2, 3), "a")]'
+          - name: "compose: a shared action needs both, even if one has stopped"
+            expr: 'let { canon l = let { ts = IHPL.nub l; out s = IHPL.sortOn snd [t | t <- ts, fst (fst t) == s]; visit seen [] = seen; visit seen (s : ss) = if s `elem` seen then visit seen ss else visit (seen ++ [s]) (ss ++ map (snd . fst) (out s)); order = visit [] [0]; new s = length (takeWhile (/= s) order) } in IHPL.sort [((new s, new t), a) | ((s, t), a) <- ts] } in canon (compose [((0, 1), "a")] [((0, 1), "a"), ((1, 2), "a")])'
+            expected: '[((0, 1), "a")]'
+          - name: "compose: a deadlock at the start"
+            expr: 'compose [((0, 1), "a"), ((1, 2), "b")] [((0, 1), "b"), ((1, 2), "a")]'
+            expected: '[]'
       - id: part-5
         label: Part V
         title: "Building an LTS"
@@ -1155,6 +1582,21 @@ papers:
         summary: "Optional: turn process definitions into a transition system."
         questions:
           - { name: "`buildLTS`", marks: 0 }
+        testNote: "This part is optional and carries no marks. Many systems are correct, so the tests compare the traces of up to 6 actions from state 0 with those of the sample systems."
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "buildLTS: VENDOR"
+            expr: 'let { traces l = let { ts = IHPL.nub l; go n s = if n == 0 then [[]] else [] : [a : rest | ((s1, t), a) <- ts, s1 == s, rest <- go (n - 1) t] } in IHPL.nub (IHPL.sort (go (6 :: Int) 0)) } in traces (buildLTS [vendor]) == traces vendorLTS'
+            expected: 'True'
+          - name: "buildLTS: CLOCK, PLAY, MAKER and USER"
+            expr: 'let { traces l = let { ts = IHPL.nub l; go n s = if n == 0 then [[]] else [] : [a : rest | ((s1, t), a) <- ts, s1 == s, rest <- go (n - 1) t] } in IHPL.nub (IHPL.sort (go (6 :: Int) 0)) } in [traces (buildLTS [d]) == traces l | (d, l) <- [(clock, clockLTS), (play, playLTS), (maker, makerLTS), (user, userLTS)]]'
+            expected: '[True, True, True, True]'
+          - name: "buildLTS: P stops and Q goes round"
+            expr: 'let { traces l = let { ts = IHPL.nub l; go n s = if n == 0 then [[]] else [] : [a : rest | ((s1, t), a) <- ts, s1 == s, rest <- go (n - 1) t] } in IHPL.nub (IHPL.sort (go (6 :: Int) 0)) } in [traces (buildLTS [d]) == traces l | (d, l) <- [(p, pLTS), (q, qLTS)]]'
+            expected: '[True, True]'
+          - name: "buildLTS: SWITCH refers to other processes"
+            expr: 'let { traces l = let { ts = IHPL.nub l; go n s = if n == 0 then [[]] else [] : [a : rest | ((s1, t), a) <- ts, s1 == s, rest <- go (n - 1) t] } in IHPL.nub (IHPL.sort (go (6 :: Int) 0)) } in traces (buildLTS [switch, on, off]) == traces switchLTS'
+            expected: 'True'
   - id: real-2011-type-inference
     year: 2011
     title: "Polymorphic Type Inference"
@@ -1174,6 +1616,29 @@ papers:
           - { name: "`lookUp` and `tryToLookUp`", marks: 3 }
           - { name: "`reverseLookUp`", marks: 2 }
           - { name: "`occurs`", marks: 3 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "lookUp: the examples"
+            expr: '(lookUp "x" [("hello", 1), ("x", 9), ("dolly", 1)], lookUp "not" primTypes)'
+            expected: '(9, TFun TBool TBool)'
+          - name: "tryToLookUp: the default is used only when the item is missing"
+            expr: '(tryToLookUp "k" 0 [("hello", 1), ("x", 9), ("dolly", 1)], tryToLookUp "x" 0 [("hello", 1), ("x", 9), ("dolly", 1)])'
+            expected: '(0, 9)'
+          - name: "tryToLookUp: an empty table"
+            expr: 'tryToLookUp ''a'' "none" []'
+            expected: '"none"'
+          - name: "reverseLookUp: the examples"
+            expr: '(reverseLookUp 1 [("hello", 1), ("x", 9), ("dolly", 1)], reverseLookUp (TFun TInt (TFun TInt TBool)) primTypes)'
+            expected: '(["hello", "dolly"], [">", "=="])'
+          - name: "reverseLookUp: a single match"
+            expr: 'reverseLookUp ''b'' (zip [1 ..] "abc")'
+            expected: '[2]'
+          - name: "occurs: the examples"
+            expr: '[occurs "x" (TVar "y"), occurs "x" TBool, occurs "x" (TFun TBool (TVar "x"))]'
+            expected: '[False, False, True]'
+          - name: "occurs: on the left, and deeper inside"
+            expr: '[occurs "x" (TVar "x"), occurs "x" (TFun (TVar "x") TInt), occurs "x" (TFun (TFun TInt (TFun (TVar "x") TInt)) TBool), occurs "z" (TFun (TVar "x") (TVar "y"))]'
+            expected: '[True, True, True, False]'
       - id: part-2
         label: Part II
         title: "Monomorphic inference"
@@ -1181,6 +1646,40 @@ papers:
         summary: "Infer the type of an expression without user-defined functions, reporting type errors."
         questions:
           - { name: "`inferType`", marks: 10 }
+        tests:
+          - name: "inferType: constants, identifiers and primitives"
+            expr: '[inferType ex1 env, inferType ex2 env, inferType ex3 env, inferType (Id "x") env, inferType (Id "b") env]'
+            expected: '[type1, type2, type3, TInt, TBool]'
+          - name: "inferType: applications in Table 1"
+            expr: '[inferType ex4 env, inferType ex5 env, inferType ex6 env]'
+            expected: '[type4, type5, type6]'
+          - name: "inferType: conditionals in Table 1"
+            expr: '[inferType ex7 env, inferType ex8 env]'
+            expected: '[type7, type8]'
+          - name: "inferType: Figure 1"
+            expr: '[inferType (App (Prim "+") (Id "y")) env, inferType (App (App (Prim "+") (Id "y")) (Number 1)) env]'
+            expected: '[TFun TInt TInt, TInt]'
+          - name: "inferType: the example in Section 2.1"
+            expr: 'inferType (Cond (App (Prim "not") (App (App (Prim ">") (Id "x")) (Id "y"))) (Id "x") (App (App (Prim "+") (Id "y")) (Number 1))) env'
+            expected: 'TInt'
+          - name: "inferType: branches of different types"
+            expr: 'inferType (Cond (Boolean True) (Id "x") (Id "b")) env'
+            expected: 'TErr'
+          - name: "inferType: a condition that is not a boolean"
+            expr: 'inferType (Cond (Number 1) (Id "x") (Id "y")) env'
+            expected: 'TErr'
+          - name: "inferType: branches can be functions"
+            expr: 'inferType (App (Cond (Id "b") (Prim ">") (Prim "==")) (Id "x")) env'
+            expected: 'TFun TInt TBool'
+          - name: "inferType: applying something that is not a function"
+            expr: '[inferType (App (Number 1) (Number 2)) env, inferType (App (App (Prim "not") (Id "b")) (Id "c")) env]'
+            expected: '[TErr, TErr]'
+          - name: "inferType: an identifier with a function type"
+            expr: 'inferType (App (Id "f") (Prim "not")) [("f", TFun (TFun TBool TBool) TInt), ("x", TBool)]'
+            expected: 'TInt'
+          - name: "inferType: an error inside makes the whole expression an error"
+            expr: '[inferType (App (Prim "not") ex6) env, inferType (Cond ex6 (Id "x") (Id "y")) env, inferType (Cond (Id "b") (Id "x") ex6) env]'
+            expected: '[TErr, TErr, TErr]'
       - id: part-3
         label: Part III
         title: "Substitution and unification"
@@ -1189,6 +1688,48 @@ papers:
         questions:
           - { name: "`applySub`", marks: 2 }
           - { name: "`unifyPairs`", marks: 8 }
+        testNote: "The order of a substitution does not matter, so the tests sort it before comparing."
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "applySub: the examples"
+            expr: '[applySub [("a", TBool), ("b", TFun TBool TInt)] t | t <- [TInt, TFun TBool (TVar "a"), TVar "c"]]'
+            expected: '[TInt, TFun TBool TBool, TVar "c"]'
+          - name: "applySub: several variables in one type"
+            expr: 'applySub [("a", TBool), ("b", TFun TBool TInt)] (TFun (TVar "b") (TFun (TVar "a") (TVar "c")))'
+            expected: 'TFun (TFun TBool TInt) (TFun TBool (TVar "c"))'
+          - name: "applySub: an empty substitution"
+            expr: 'applySub [] (TFun (TVar "a") TInt)'
+            expected: 'TFun (TVar "a") TInt'
+          - name: "unify: Table 2, the types that unify"
+            expr: 'map (fmap (IHPL.sort . map show)) [unify u1a u1b, unify u2a u2b, unify u3a u3b, unify u5a u5b]'
+            expected: 'map (fmap (IHPL.sort . map show)) [sub1, sub2, sub3, sub5]'
+          - name: "unify: Table 2, the types that do not"
+            expr: '(unify u4a u4b, unify u6a u6b)'
+            expected: '(Nothing, Nothing)'
+          - name: "unify: a variable with itself"
+            expr: 'unify (TVar "a") (TVar "a")'
+            expected: 'Just []'
+          - name: "unify: the variable can be on either side"
+            expr: '[unify (TVar "a") TInt, unify TInt (TVar "a")]'
+            expected: '[Just [("a", TInt)], Just [("a", TInt)]]'
+          - name: "unify: the example in Section 4"
+            expr: '(fmap (IHPL.sort . map show)) (unify (TFun TInt (TVar "a")) (TFun (TVar "b") TBool))'
+            expected: '(fmap (IHPL.sort . map show)) (Just [("a", TBool), ("b", TInt)])'
+          - name: "unify: the occurs check looks inside, on either side"
+            expr: '[unify (TVar "a") (TFun TInt (TFun TBool (TVar "a"))), unify (TFun (TVar "a") TInt) (TVar "a")]'
+            expected: '[Nothing, Nothing]'
+          - name: "unify: one variable cannot be two types"
+            expr: 'unify (TFun (TVar "a") (TVar "a")) (TFun TInt TBool)'
+            expected: 'Nothing'
+          - name: "unifyPairs: no pairs left returns the substitution"
+            expr: 'unifyPairs [] [("a", TInt)]'
+            expected: 'Just [("a", TInt)]'
+          - name: "unifyPairs: the example in Section 4.1"
+            expr: '(fmap (IHPL.sort . map show)) (unifyPairs [(TVar "a", TInt), (TBool, TBool), (TFun (TVar "a") (TVar "b"), TVar "c"), (TInt, TVar "a")] [])'
+            expected: '(fmap (IHPL.sort . map show)) (Just [("a", TInt), ("c", TFun TInt (TVar "b"))])'
+          - name: "unifyPairs: a failure in the last pair"
+            expr: 'unifyPairs [(TVar "a", TInt), (TBool, TBool), (TInt, TBool)] []'
+            expected: 'Nothing'
       - id: part-4
         label: Part IV
         title: "Polymorphic inference"
@@ -1198,6 +1739,34 @@ papers:
         questions:
           - { name: "`inferPolyType` (functions)", marks: 2 }
           - { name: "`inferPolyType` (application)", bonusMarks: 1 }
+        testNote: "Your type variables can have any names. The specification gives no marks for `Cond`, so there is no test for it."
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "inferPolyType: constants and primitives"
+            expr: '[inferPolyType (Number 9), inferPolyType (Boolean False), inferPolyType (Prim ">")]'
+            expected: '[TInt, TBool, TFun TInt (TFun TInt TBool)]'
+          - name: "inferPolyType: functions in Table 3"
+            expr: 'let { canon t = let { vars (TVar v) = [v]; vars (TFun a b) = vars a ++ vars b; vars _ = []; vs = IHPL.nub (vars t); go (TVar v) = TVar ("t" ++ show (length (takeWhile (/= v) vs))); go (TFun a b) = TFun (go a) (go b); go u = u } in go t } in [canon (inferPolyType ex9), canon (inferPolyType ex10)]'
+            expected: '[TFun (TVar "t0") TBool, TFun (TVar "t0") (TVar "t0")]'
+          - name: "inferPolyType: nested functions use different type variables"
+            expr: 'let { canon t = let { vars (TVar v) = [v]; vars (TFun a b) = vars a ++ vars b; vars _ = []; vs = IHPL.nub (vars t); go (TVar v) = TVar ("t" ++ show (length (takeWhile (/= v) vs))); go (TFun a b) = TFun (go a) (go b); go u = u } in go t } in [canon (inferPolyType (Fun "x" (Fun "y" (Id "x")))), canon (inferPolyType (Fun "x" (Fun "y" (Id "y"))))]'
+            expected: '[TFun (TVar "t0") (TFun (TVar "t1") (TVar "t0")), TFun (TVar "t0") (TFun (TVar "t1") (TVar "t1"))]'
+          - name: "Bonus: application: a primitive fixes the argument type"
+            bonus: true
+            expr: 'inferPolyType ex11'
+            expected: 'type11'
+          - name: "Bonus: application: the other examples in Table 3"
+            bonus: true
+            expr: 'let { canon t = let { vars (TVar v) = [v]; vars (TFun a b) = vars a ++ vars b; vars _ = []; vs = IHPL.nub (vars t); go (TVar v) = TVar ("t" ++ show (length (takeWhile (/= v) vs))); go (TFun a b) = TFun (go a) (go b); go u = u } in go t } in map (canon . inferPolyType) [ex12, ex13, ex14]'
+            expected: 'let { canon t = let { vars (TVar v) = [v]; vars (TFun a b) = vars a ++ vars b; vars _ = []; vs = IHPL.nub (vars t); go (TVar v) = TVar ("t" ++ show (length (takeWhile (/= v) vs))); go (TFun a b) = TFun (go a) (go b); go u = u } in go t } in map canon [type12, type13, type14]'
+          - name: "Bonus: application: the result type comes from the argument"
+            bonus: true
+            expr: '[inferPolyType (App (Fun "x" (Id "x")) (Number 1)), inferPolyType (App (App (Prim "+") (Number 1)) (Number 2))]'
+            expected: '[TInt, TInt]'
+          - name: "Bonus: application: errors, also inside a function"
+            bonus: true
+            expr: '[inferPolyType (App (Prim "not") (Number 1)), inferPolyType (Fun "x" (App (Prim "not") (Number 1))), inferPolyType (Fun "x" (App (Id "x") (Id "x")))]'
+            expected: '[TErr, TErr, TErr]'
   - id: real-2010-suffix-trees
     year: 2010
     title: "Suffix Trees"
@@ -1219,6 +1788,41 @@ papers:
           - { name: "`suffixes`", marks: 4 }
           - { name: "`isSubstring`", marks: 3 }
           - { name: "`findSubstrings`", marks: 3 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "isPrefix: the examples"
+            expr: '[isPrefix "has" "haskell", isPrefix "" "haskell", isPrefix "haskell" "has", isPrefix "ask" "haskell"]'
+            expected: '[True, True, False, False]'
+          - name: "isPrefix: equal strings, and a late difference"
+            expr: '(isPrefix "java" "java", isPrefix "hat" "haskell")'
+            expected: '(True, False)'
+          - name: "removePrefix: the examples"
+            expr: '(removePrefix "ja" "java", removePrefix "" "java")'
+            expected: '("va", "java")'
+          - name: "removePrefix: the whole string"
+            expr: 'removePrefix "java" "java"'
+            expected: '""'
+          - name: "suffixes: longest first, without the empty one"
+            expr: 'suffixes "perl"'
+            expected: '["perl", "erl", "rl", "l"]'
+          - name: "suffixes: any type of list"
+            expr: 'suffixes [3, 1, 2]'
+            expected: '[[3, 1, 2], [1, 2], [2]]'
+          - name: "isSubstring: the examples"
+            expr: '(isSubstring "ho" "python", isSubstring "thong" "python")'
+            expected: '(True, False)'
+          - name: "isSubstring: at the end, the whole text, and one letter too many"
+            expr: '(isSubstring "na" s1, isSubstring s1 s1, isSubstring "bananas" s1)'
+            expected: '(True, True, False)'
+          - name: "findSubstrings: the examples"
+            expr: '(IHPL.sort (findSubstrings "an" "banana"), IHPL.sort (findSubstrings "s" "mississippi"))'
+            expected: '([1, 3], [2, 3, 5, 6])'
+          - name: "findSubstrings: no occurrence"
+            expr: 'findSubstrings "ssify" s2'
+            expected: '[]'
+          - name: "findSubstrings: the table in the introduction"
+            expr: '[IHPL.sort (findSubstrings s "i miss mississippi") | s <- ["s", "is", "issi"]]'
+            expected: '[[4, 5, 9, 10, 12, 13], [3, 8, 11], [8, 11]]'
       - id: part-2
         label: Part II
         title: "Searching a suffix tree"
@@ -1229,6 +1833,43 @@ papers:
           - { name: "`getIndices`", marks: 3 }
           - { name: "`findSubstrings'`", marks: 5 }
           - { name: "`partition`", bonusMarks: 1 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "getIndices: a small tree"
+            expr: 'IHPL.sort (getIndices (Node [("", Leaf 4), ("", Leaf 1)]))'
+            expected: '[1, 4]'
+          - name: "getIndices: a leaf, and both sample trees"
+            expr: 'map (IHPL.sort . getIndices) [Leaf 7, t1, t2]'
+            expected: '[[7], [0 .. 5], [0 .. 10]]'
+          - name: "findSubstrings': the examples"
+            expr: '(IHPL.sort (findSubstrings'' "an" t1), IHPL.sort (findSubstrings'' "s" t2))'
+            expected: '([1, 3], [2, 3, 5, 6])'
+          - name: "findSubstrings': the search ends inside a label"
+            expr: '(IHPL.sort (findSubstrings'' "p" t2), IHPL.sort (findSubstrings'' "iss" t2))'
+            expected: '([8, 9], [1, 4])'
+          - name: "findSubstrings': the search ends at a leaf"
+            expr: '(findSubstrings'' "pi" t2, findSubstrings'' "banana" t1)'
+            expected: '([9], [0])'
+          - name: "findSubstrings': letters left over at a leaf"
+            expr: '(findSubstrings'' "ippity" t2, findSubstrings'' "bananas" t1)'
+            expected: '([], [])'
+          - name: "findSubstrings': no matching label"
+            expr: '(findSubstrings'' "ssify" t2, findSubstrings'' "x" t1)'
+            expected: '([], [])'
+          - name: "findSubstrings': past an empty label"
+            expr: 'IHPL.sort (findSubstrings'' "ana" t1)'
+            expected: '[1, 3]'
+          - name: "findSubstrings': every substring of mississippi, against a direct search"
+            expr: '[s | i <- [0 .. 10], s <- drop 1 (IHPL.inits (drop i s2)), IHPL.sort (findSubstrings'' s t2) /= [j | j <- [0 .. 10], s `IHPL.isPrefixOf` drop j s2]]'
+            expected: '[]'
+          - name: "Bonus: partition"
+            bonus: true
+            expr: 'partition "happy" "haskell"'
+            expected: '("ha", "ppy", "skell")'
+          - name: "Bonus: partition: nothing in common, equal lists, and one inside the other"
+            bonus: true
+            expr: '[partition "abc" "xbc", partition "abc" "abc", partition "ab" "abc", partition "" "abc"]'
+            expected: '[("", "abc", "xbc"), ("abc", "", ""), ("ab", "", "c"), ("", "", "abc")]'
       - id: part-3
         label: Part III
         title: "Building a suffix tree"
@@ -1236,6 +1877,30 @@ papers:
         summary: "Insert one suffix at a time, splitting a branch when labels share a prefix."
         questions:
           - { name: "`insert`", marks: 4 }
+        testNote: "The order of the subtrees in a node is up to you, so the tests sort them before comparing."
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "insert: into an empty tree"
+            expr: 'insert ("banana", 0) (Node [])'
+            expected: 'Node [("banana", Leaf 0)]'
+          - name: "insert: no label in common adds a leaf"
+            expr: 'let { tidy (Node ts) = Node (IHPL.sortOn fst [(s, tidy t) | (s, t) <- ts]); tidy t = t } in tidy (insert ("anana", 1) (Node [("banana", Leaf 0)]))'
+            expected: 'Node [("anana", Leaf 1), ("banana", Leaf 0)]'
+          - name: "insert: part of a label in common splits the branch"
+            expr: 'let { tidy (Node ts) = Node (IHPL.sortOn fst [(s, tidy t) | (s, t) <- ts]); tidy t = t } in tidy (insert ("ana", 3) (Node [("anxiety", Leaf 0)]))'
+            expected: 'Node [("an", Node [("a", Leaf 3), ("xiety", Leaf 0)])]'
+          - name: "insert: a whole label in common goes into the subtree"
+            expr: 'let { tidy (Node ts) = Node (IHPL.sortOn fst [(s, tidy t) | (s, t) <- ts]); tidy t = t } in tidy (insert ("ab", 9) (Node [("a", Node [("c", Leaf 1), ("d", Leaf 2)]), ("x", Leaf 3)]))'
+            expected: 'Node [("a", Node [("b", Leaf 9), ("c", Leaf 1), ("d", Leaf 2)]), ("x", Leaf 3)]'
+          - name: "insert: a suffix that is a prefix of a label leaves an empty label"
+            expr: 'let { tidy (Node ts) = Node (IHPL.sortOn fst [(s, tidy t) | (s, t) <- ts]); tidy t = t } in tidy (insert ("a", 1) (Node [("aa", Leaf 0)]))'
+            expected: 'Node [("a", Node [("", Leaf 1), ("a", Leaf 0)])]'
+          - name: "buildTree: the sample trees"
+            expr: 'let { tidy (Node ts) = Node (IHPL.sortOn fst [(s, tidy t) | (s, t) <- ts]); tidy t = t } in (tidy (buildTree s1) == tidy t1, tidy (buildTree s2) == tidy t2)'
+            expected: '(True, True)'
+          - name: "buildTree: each leaf holds the index of the suffix that leads to it"
+            expr: 'let { leaves (Leaf i) = [("", i)]; leaves (Node ts) = [(a ++ s, i) | (a, t) <- ts, (s, i) <- leaves t] } in IHPL.sortOn snd (leaves (buildTree "abcabcab"))'
+            expected: 'zip ["abcabcab", "bcabcab", "cabcab", "abcab", "bcab", "cab", "ab", "b"] [0 ..]'
       - id: part-4
         label: Part IV
         title: "Longest repeated substring"
@@ -1243,6 +1908,19 @@ papers:
         summary: "Find the longest string that occurs at least twice, using the tree."
         questions:
           - { name: "`longestRepeatedSubstring`", marks: 1 }
+        tests:
+          - name: "the longest repeated substrings of the sample trees"
+            expr: '(longestRepeatedSubstring t1, longestRepeatedSubstring t2)'
+            expected: '("ana", "issi")'
+          - name: "occurrences may overlap"
+            expr: 'longestRepeatedSubstring (Node [("a", Node [("", Leaf 2), ("a", Node [("", Leaf 1), ("a", Leaf 0)])])])'
+            expected: '"aa"'
+          - name: "one long branch does not hide a longer repeat elsewhere"
+            expr: 'longestRepeatedSubstring (Node [("abcdefgh", Leaf 0), ("b", Node [("cx", Leaf 1), ("d", Leaf 2)]), ("xy", Node [("a", Leaf 3), ("b", Leaf 4)])])'
+            expected: '"xy"'
+          - name: "either answer will do for “miss mississippi”"
+            expr: 'longestRepeatedSubstring (Node [("i", Node [("ss", Node [(" mississippi", Leaf 1), ("i", Node [("ssippi", Leaf 6), ("ppi", Leaf 9)])]), ("ppi", Leaf 12), ("", Leaf 15)]), ("miss", Node [(" mississippi", Leaf 0), ("issippi", Leaf 5)])]) `elem` ["miss", "issi"]'
+            expected: 'True'
   - id: real-2009-bdds
     year: 2009
     title: "Binary Decision Diagrams"
@@ -1261,6 +1939,38 @@ papers:
           - { name: "`lookUp`", marks: 1 }
           - { name: "`checkSat`", marks: 4 }
           - { name: "`sat`", marks: 5 }
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "lookUp"
+            expr: 'lookUp 5 [(4, 1), (5, 2), (9, 9)]'
+            expected: '2'
+          - name: "lookUp: keys can be pairs"
+            expr: 'lookUp (2, 1) [((1, 2), True), ((2, 1), False)]'
+            expected: 'False'
+          - name: "checkSat: the examples"
+            expr: '(checkSat bdd2 [(1, True), (2, False)], checkSat bdd7 [(3, True), (2, False), (9, True)])'
+            expected: '(True, False)'
+          - name: "checkSat: a diagram with no nodes"
+            expr: '(checkSat bdd1 [], checkSat (1, []) [])'
+            expected: '(False, True)'
+          - name: "checkSat: the order of the environment does not matter"
+            expr: '[checkSat bdd4 env | env <- [[(7, True), (3, False), (2, False)], [(3, False), (2, False), (7, True)], [(2, False), (7, True), (3, True)]]]'
+            expected: '[True, True, False]'
+          - name: "checkSat: node numbers and their order are arbitrary"
+            expr: '[checkSat (2, [(2, (2, 7, 3)), (7, (1, 1, 1)), (3, (1, 1, 0))]) [(1, a), (2, b)] | a <- [False, True], b <- [False, True]]'
+            expected: '[True, True, True, False]'
+          - name: "checkSat: every assignment of bdd6"
+            expr: '[checkSat bdd6 [(1, a), (2, b), (3, c), (4, d)] == (a && b || c && d) | a <- [False, True], b <- [False, True], c <- [False, True], d <- [False, True]]'
+            expected: 'replicate 16 True'
+          - name: "sat: the examples"
+            expr: 'map ((IHPL.sort . map IHPL.sort) . sat) [bdd1, bdd2, bdd8]'
+            expected: '[[], [[(1, False), (2, False)], [(1, False), (2, True)], [(1, True), (2, False)]], [[(1, False)], [(1, True)]]]'
+          - name: "sat: True has one satisfying assignment, the empty one"
+            expr: 'sat (1, [])'
+            expected: '[[]]'
+          - name: "sat: bdd4 and bdd7"
+            expr: '((IHPL.sort . map IHPL.sort) (sat bdd4), length (sat bdd7))'
+            expected: '([[(2, False), (3, False), (7, True)], [(2, True), (3, False), (7, True)], [(2, True), (3, True), (7, True)]], 7)'
       - id: part-2
         label: Part II
         title: "Simplifying and restricting expressions"
@@ -1269,6 +1979,37 @@ papers:
         questions:
           - { name: "`simplify`", marks: 2 }
           - { name: "`restrict`", marks: 5 }
+        tests:
+          - name: "simplify: the examples"
+            expr: '[simplify (Not (Prim False)), simplify (Or (Prim False) (Prim False)), simplify (And (IdRef 3) (Prim True))]'
+            expected: '[Prim True, Prim False, And (IdRef 3) (Prim True)]'
+          - name: "simplify: the truth tables"
+            expr: '[(simplify (And (Prim a) (Prim b)), simplify (Or (Prim a) (Prim b))) | a <- [False, True], b <- [False, True]]'
+            expected: '[(Prim False, Prim False), (Prim False, Prim True), (Prim False, Prim True), (Prim True, Prim True)]'
+          - name: "simplify: other expressions are unchanged"
+            expr: 'map simplify [Prim True, IdRef 4, Not (IdRef 1), Or (IdRef 1) (IdRef 2)]'
+            expected: '[Prim True, IdRef 4, Not (IdRef 1), Or (IdRef 1) (IdRef 2)]'
+          - name: "simplify: not recursive"
+            expr: 'simplify (Not (Not (Prim False)))'
+            expected: 'Not (Not (Prim False))'
+          - name: "restrict: the first example"
+            expr: 'restrict b7 2 True'
+            expected: 'Or (Not (IdRef 3)) (Or (Prim True) (Not (IdRef 9)))'
+          - name: "restrict: twice"
+            expr: 'restrict (restrict b7 2 True) 9 False'
+            expected: 'Or (Not (IdRef 3)) (Prim True)'
+          - name: "restrict: down to a constant"
+            expr: 'restrict (restrict (restrict b7 2 True) 9 False) 3 True'
+            expected: 'Prim True'
+          - name: "restrict: every occurrence is replaced"
+            expr: '(restrict b8 1 True, restrict b8 1 False)'
+            expected: '(Prim True, Prim True)'
+          - name: "restrict: a variable on its own, and a different variable"
+            expr: '(restrict (IdRef 5) 5 False, restrict (IdRef 5) 6 False)'
+            expected: '(Prim False, IdRef 5)'
+          - name: "restrict: a variable that does not occur"
+            expr: 'restrict b6 9 True'
+            expected: 'b6'
       - id: part-3
         label: Part III
         title: "Building a diagram"
@@ -1276,6 +2017,27 @@ papers:
         summary: "Build the full diagram for an expression, giving every node its own number."
         questions:
           - { name: "`buildBDD`", marks: 6 }
+        testNote: "Node numbers and the order of the node list are up to you, so the tests follow each path through the diagram instead of comparing it with `bdd1` to `bdd8`. There is no test for the helper `buildBDD'`, which you may change or delete."
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "buildBDD: constants have no nodes"
+            expr: '(buildBDD b1 [], buildBDD (Prim True) [])'
+            expected: '((0, []), (1, []))'
+          - name: "buildBDD: one variable"
+            expr: 'let { ev env (Prim b) = b; ev env (IdRef i) = maybe (error "no value") id (lookup i env); ev env (Not e) = not (ev env e); ev env (And a b) = ev env a && ev env b; ev env (Or a b) = ev env a || ev env b; envs vs = foldr (\v rest -> [(v, b) : env | b <- [False, True], env <- rest]) [[]] vs; paths ns 0 = [([], False)]; paths ns 1 = [([], True)]; paths ns n = case lookup n ns of { Just (i, l, r) -> [((i, False) : env, b) | (env, b) <- paths ns l] ++ [((i, True) : env, b) | (env, b) <- paths ns r]; Nothing -> error ("no node " ++ show n) }; full e vs = case buildBDD e vs of { (root, ns) -> paths ns root == [(env, ev env e) | env <- envs vs] } } in (full b3 [1], full b8 [1])'
+            expected: '(True, True)'
+          - name: "buildBDD: both diagrams of Figure 1"
+            expr: 'let { ev env (Prim b) = b; ev env (IdRef i) = maybe (error "no value") id (lookup i env); ev env (Not e) = not (ev env e); ev env (And a b) = ev env a && ev env b; ev env (Or a b) = ev env a || ev env b; envs vs = foldr (\v rest -> [(v, b) : env | b <- [False, True], env <- rest]) [[]] vs; paths ns 0 = [([], False)]; paths ns 1 = [([], True)]; paths ns n = case lookup n ns of { Just (i, l, r) -> [((i, False) : env, b) | (env, b) <- paths ns l] ++ [((i, True) : env, b) | (env, b) <- paths ns r]; Nothing -> error ("no node " ++ show n) }; full e vs = case buildBDD e vs of { (root, ns) -> paths ns root == [(env, ev env e) | env <- envs vs] } } in (full b2 [1, 2], full b2 [2, 1])'
+            expected: '(True, True)'
+          - name: "buildBDD: the other examples, variables in ascending order"
+            expr: 'let { ev env (Prim b) = b; ev env (IdRef i) = maybe (error "no value") id (lookup i env); ev env (Not e) = not (ev env e); ev env (And a b) = ev env a && ev env b; ev env (Or a b) = ev env a || ev env b; envs vs = foldr (\v rest -> [(v, b) : env | b <- [False, True], env <- rest]) [[]] vs; paths ns 0 = [([], False)]; paths ns 1 = [([], True)]; paths ns n = case lookup n ns of { Just (i, l, r) -> [((i, False) : env, b) | (env, b) <- paths ns l] ++ [((i, True) : env, b) | (env, b) <- paths ns r]; Nothing -> error ("no node " ++ show n) }; full e vs = case buildBDD e vs of { (root, ns) -> paths ns root == [(env, ev env e) | env <- envs vs] } } in [full b4 [2, 3, 7], full b5 [2, 3, 7], full b6 [1, 2, 3, 4], full b7 [2, 3, 9]]'
+            expected: '[True, True, True, True]'
+          - name: "buildBDD: another variable order"
+            expr: 'let { ev env (Prim b) = b; ev env (IdRef i) = maybe (error "no value") id (lookup i env); ev env (Not e) = not (ev env e); ev env (And a b) = ev env a && ev env b; ev env (Or a b) = ev env a || ev env b; envs vs = foldr (\v rest -> [(v, b) : env | b <- [False, True], env <- rest]) [[]] vs; paths ns 0 = [([], False)]; paths ns 1 = [([], True)]; paths ns n = case lookup n ns of { Just (i, l, r) -> [((i, False) : env, b) | (env, b) <- paths ns l] ++ [((i, True) : env, b) | (env, b) <- paths ns r]; Nothing -> error ("no node " ++ show n) }; full e vs = case buildBDD e vs of { (root, ns) -> paths ns root == [(env, ev env e) | env <- envs vs] } } in full b6 [3, 1, 4, 2]'
+            expected: 'True'
+          - name: "buildBDD: every node has its own number, and none is 0 or 1"
+            expr: '[length (IHPL.nub ids) == length ids && all (> 1) ids | (e, vs) <- [(b2, [1, 2]), (b6, [1, 2, 3, 4]), (b7, [9, 3, 2])], let { ids = map fst (snd (buildBDD e vs)) }]'
+            expected: '[True, True, True]'
       - id: part-4
         label: Part IV
         title: "Reduced diagrams"
@@ -1283,3 +2045,18 @@ papers:
         summary: "Skip pointless tests and share equal subgraphs while building."
         questions:
           - { name: "`buildROBDD`", marks: 2 }
+        testNote: "Any node numbers will do. The tests check that the diagram still gives the right answers, that no test in it is pointless or repeated, and how many nodes it has."
+        extraImports: ["import qualified Data.List as IHPL"]
+        tests:
+          - name: "buildROBDD: constants and a tautology need no nodes"
+            expr: '(buildROBDD b1 [], buildROBDD (Prim True) [], buildROBDD b8 [1])'
+            expected: '((0, []), (1, []), (1, []))'
+          - name: "buildROBDD: the diagrams agree with their expressions"
+            expr: 'let { ev env (Prim b) = b; ev env (IdRef i) = maybe (error "no value") id (lookup i env); ev env (Not e) = not (ev env e); ev env (And a b) = ev env a && ev env b; ev env (Or a b) = ev env a || ev env b; envs vs = foldr (\v rest -> [(v, b) : env | b <- [False, True], env <- rest]) [[]] vs; run ns env 0 = False; run ns env 1 = True; run ns env n = case lookup n ns of { Just (i, l, r) -> run ns env (if lookup i env == Just True then r else l); Nothing -> error ("no node " ++ show n) }; agrees e vs = case buildROBDD e vs of { (root, ns) -> and [run ns env root == ev env e | env <- envs vs] } } in [agrees b2 [1, 2], agrees b2 [2, 1], agrees b3 [1], agrees b4 [2, 3, 7], agrees b5 [7, 3, 2], agrees b6 [1, 2, 3, 4], agrees b6 [1, 3, 2, 4], agrees b7 [2, 3, 9]]'
+            expected: 'replicate 8 True'
+          - name: "buildROBDD: node elimination and sharing leave no waste"
+            expr: 'let { reduced (_, ns) = and [l /= r | (_, (_, l, r)) <- ns] && length (IHPL.nub (map snd ns)) == length ns && length (IHPL.nub (map fst ns)) == length ns } in [reduced (buildROBDD e vs) | (e, vs) <- [(b2, [1, 2]), (b4, [2, 3, 7]), (b5, [7, 3, 2]), (b6, [1, 2, 3, 4]), (b6, [1, 3, 2, 4]), (b7, [2, 3, 9])]]'
+            expected: 'replicate 6 True'
+          - name: "buildROBDD: Figure 6 has 6 nodes in one order and 4 in the other"
+            expr: '(length (snd (buildROBDD b6 [1, 3, 2, 4])), length (snd (buildROBDD b6 [1, 2, 3, 4])))'
+            expected: '(6, 4)'

@@ -2,7 +2,7 @@ import { devices, expect, test, type Page } from '@playwright/test';
 import { REAL_PAPERS, TESTED_PAPERS, stubPdfs } from './real-papers';
 
 const HEAPS = '#/exams/real-2013-binomial-heaps';
-const UNTESTED = '#/exams/real-2009-bdds';
+const UNTESTED = '#/exams/real-2017-decision-trees';
 const PARTS = ['Part I', 'Part II', 'Part III', 'Part IV', 'Part V'];
 
 const pdf = (page: Page) => page.locator('iframe.real-spec-pdf');
@@ -168,7 +168,7 @@ test('running a part or paper without tests sends nothing and marks nothing', as
     await route.abort();
   });
   await page.goto(UNTESTED);
-  await expect(page.getByText('25 marks · tests not added yet')).toBeVisible();
+  await expect(page.getByText('30 marks · tests not added yet')).toBeVisible();
   await expect(output(page)).toContainText('No tests for this paper yet');
 
   const attempts: Array<[string, () => Promise<void>]> = [
@@ -190,7 +190,7 @@ test('running a part or paper without tests sends nothing and marks nothing', as
     await expect(output(page)).not.toContainText(/tests passed|✓/);
   }
   expect(requests).toBe(0);
-  expect((await progress(page, 'real-2009-bdds'))?.passedParts ?? []).toEqual([]);
+  expect((await progress(page, 'real-2017-decision-trees'))?.passedParts ?? []).toEqual([]);
 });
 
 test('choosing a part shows it without moving the workbench', async ({ page }) => {
@@ -202,7 +202,7 @@ test('choosing a part shows it without moving the workbench', async ({ page }) =
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport({ ratio: 1 });
   await expect(nav.locator('[aria-current]')).toHaveText(/^Part IV/);
-  await expect(page.getByRole('button', { name: 'Run Part IV tests' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run Part IV tests', exact: true })).toBeVisible();
   expect(await nav.boundingBox()).toEqual(before);
   await expect(pdf(page)).toBeInViewport();
 });

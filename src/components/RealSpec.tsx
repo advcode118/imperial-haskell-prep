@@ -168,6 +168,14 @@ export function RealSpec({
                   </li>
                 ))}
               </ul>
+              {part.testNote && (
+                <p>
+                  <strong>About the tests:</strong> <Inline text={part.testNote} />
+                </p>
+              )}
+              {part.tests.some((t) => t.bonus) && (
+                <p>Tests named “Bonus” are optional. The part counts as passed without them.</p>
+              )}
               {part.tests.length > 0 && (
                 <button
                   type="button"

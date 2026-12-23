@@ -29,6 +29,13 @@ export const TESTED_PAPERS = [
   'real-2022-supercombinators',
   'real-2021-graph-colouring',
   'real-2013-binomial-heaps',
+  'real-2016-xml',
+  'real-2015-memoisation',
+  'real-2014-regular-expressions',
+  'real-2012-labelled-transition-systems',
+  'real-2011-type-inference',
+  'real-2010-suffix-trees',
+  'real-2009-bdds',
 ];
 
 /**

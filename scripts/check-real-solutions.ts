@@ -9,6 +9,7 @@
  * The directory holds <paper id>.hs files. Each must pass every test, as a whole
  * paper and one part at a time. --playground=N also sends the whole-paper suite to
  * play.haskell.org N times, as the site does, and prints the server's times.
+ * --only=TEXT keeps to the papers whose id contains TEXT (or one of several, split by commas).
  */
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,13 +33,16 @@ async function main(): Promise<void> {
     console.error('PRIVATE_SOLUTIONS_DIR must be outside this repository.');
     process.exit(1);
   }
-  const rounds = Number(/^--playground=(\d+)$/.exec(process.argv[2] ?? '')?.[1] ?? 0);
+  const option = (name: string) =>
+    process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+  const rounds = Number(option('playground') ?? 0);
+  const only = option('only')?.split(',');
   const version = await requireGhc('check:real-solutions');
 
   const raw = yaml.load(readFileSync('src/content/real-papers/papers.yaml', 'utf8'));
   const papers = validateRealPapers(raw)
     .map((p) => ({ id: p.id, parts: p.parts.filter((part) => part.tests.length > 0) }))
-    .filter((p) => p.parts.length > 0);
+    .filter((p) => p.parts.length > 0 && (!only || only.some((text) => p.id.includes(text))));
   let failed = false;
   const report = (label: string, problem: string) => {
     if (problem) failed = true;

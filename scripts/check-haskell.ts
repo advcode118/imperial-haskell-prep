@@ -82,9 +82,12 @@ async function runJob(job: Job, dir: string): Promise<string | null> {
   if (outcome.problem !== undefined) return outcome.problem;
   if (job.mode === 'pass') return failures(outcome.cases).join('\n') || null;
 
+  // Bonus tests don't count towards a part, so they can't make up for a missing failure.
+  const bonus = new Set(job.tests.filter((t) => t.bonus).map((t) => t.name));
+  const required = outcome.cases.filter((c) => !bonus.has(c.name));
   const partOf = (name: string) => /^\[(.*?)\]/.exec(name)?.[1] ?? '';
-  const failing = new Set(outcome.cases.filter((c) => c.status !== 'pass').map((c) => partOf(c.name)));
-  const passing = new Set(outcome.cases.map((c) => partOf(c.name)).filter((part) => !failing.has(part)));
+  const failing = new Set(required.filter((c) => c.status !== 'pass').map((c) => partOf(c.name)));
+  const passing = new Set(required.map((c) => partOf(c.name)).filter((part) => !failing.has(part)));
   return passing.size ? `untouched starter passes all of ${[...passing].join(', ')}` : null;
 }
 
